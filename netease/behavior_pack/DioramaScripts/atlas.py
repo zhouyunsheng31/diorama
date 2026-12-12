@@ -1,0 +1,193 @@
+"""Per-save sparse projected tiles. Only public ConfigClient calls are used."""
+from collections import OrderedDict
+from math import floor
+from DioramaScripts.renderer import S, C, project
+
+LEVELS = (1, 4, 16, 64, 256)
+SCALES = (0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256)
+DEFAULT = dict(quality=1, slime=0, radar=1, mode=0, grid=0, night=1, zoom=2, hud=1,
+               pins=1, fog=1, shade=1, danger=0)
+
+
+def number(n):
+    return ('m%d' % -n) if n < 0 else str(n)
+
+
+def coordinate(pos):
+    return tuple(int(floor(n)) for n in pos)
+
+
+def world(u, v, y):
+    return (int(floor(u)), y, int(floor((v+y*C)/S)))
+
+
+class Atlas(object):
+    def __init__(self, config):
+        self.config = config
+        self.tiles = OrderedDict()
+        self.dirty = set()
+        self.warned = False
+        self.options = DEFAULT.copy()
+        self.pins = []
+        raw = self.load('diorama3_state')
+        self.names = raw.get('names',{})
+        if not isinstance(self.names,dict):
+            self.names = {}
+        settings = raw.get('options', {})
+        if isinstance(settings, dict):
+            for k in DEFAULT:
+                val = settings.get(k)
+                limit = len(SCALES)-1 if k == 'zoom' else (2 if k == 'mode' else 1)
+                if isinstance(val, int) and 0 <= val <= limit:
+                    self.options[k] = val
+        for pin in raw.get('pins', []) or []:
+            if isinstance(pin, list) and len(pin)==5 and all(isinstance(n,int) for n in pin):
+                self.pins.append(pin)
+
+    def issue(self):
+        if not self.warned:
+            print('[DioramaCN] save unavailable, using memory')
+            self.warned = True
+
+    def load(self, key):
+        try:
+            data = self.config.GetConfigData(key, False)
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            self.issue()
+            return {}
+
+    def save(self, key, data):
+        try:
+            if self.config.SetConfigData(key, data, False):
+                return True
+        except Exception:
+            pass
+        self.issue()
+        return False
+
+    def state(self):
+        return self.save('diorama3_state', dict(options=self.options, pins=self.pins, names=self.names))
+
+    def pin_key(self,pin):
+        return '_'.join(number(n) for n in pin)
+
+    def name(self,pin):
+        return self.names.get(self.pin_key(pin),'')
+
+    def rename(self,pin,name):
+        if isinstance(name,bytes):
+            name = name.decode('utf8','ignore')
+        name = name.strip().replace(u'\xa7','').replace('\n',' ').replace('\r',' ')[:16]
+        key = self.pin_key(pin)
+        if name:
+            self.names[key] = name
+        else:
+            self.names.pop(key,None)
+        return self.state()
+
+    def add(self, dim, pos, death=False):
+        pin = [dim]+list(coordinate(pos))+[int(death)]
+        if death:
+            for prev in self.pins:
+                if prev[0]==dim and prev[4]:
+                    self.names.pop(self.pin_key(prev),None)
+            self.pins[:] = [p for p in self.pins if not (p[0]==dim and p[4])]
+        if pin not in self.pins:
+            self.pins.append(pin)
+        self.state()
+        return self.pins.index(pin)
+
+    def tile(self, key):
+        if key in self.tiles:
+            data = self.tiles.pop(key)
+        else:
+            data = self.load(key)
+        self.tiles[key] = data
+        while len(self.tiles)>160:
+            old, values = self.tiles.popitem(last=False)
+            if old in self.dirty:
+                self.save(old, values)
+                self.dirty.discard(old)
+        return data
+
+    def flush(self, count=2):
+        for key in list(self.dirty)[:count]:
+            if self.save(key, self.tiles[key]):
+                self.dirty.remove(key)
+
+    def address(self, layer, u, v, level):
+        x, y = int(floor(u/level)), int(floor(v/level))
+        key = 'diorama3_%s_%d_%s_%s' % (layer, level, number(x//32), number(y//32))
+        return key, str((y%32)*32+x%32)
+
+    def put(self, layer, u, v, rgb, height):
+        # Each coarse cell holds one representative observed sample.
+        value = (height+512)*16777216 + rgb[0]*65536 + rgb[1]*256 + rgb[2]
+        value = str(value)
+        for level in LEVELS:
+            key, cell = self.address(layer, u, v, level)
+            data = self.tile(key)
+            if level>1 and cell in data:
+                # Keep a stable representative unless reobserving its position.
+                if (int(floor(u))%level or int(floor(v))%level):
+                    continue
+            if data.get(cell)!=value:
+                data[cell] = value
+                self.dirty.add(key)
+
+    def read(self, layer, u, v, scale):
+        level = max(n for n in LEVELS if n<=max(1,scale))
+        key, cell = self.address(layer, u, v, level)
+        val = self.tile(key).get(cell)
+        if val is not None:
+            try:
+                n = int(val)
+                return ((n>>16&255,n>>8&255,n&255), (n>>24)-512)
+            except (TypeError, ValueError):
+                pass
+        return None
+
+
+class View(object):
+    def __init__(self, width, height):
+        self.w, self.h = width, height
+        self.u = self.v = 0
+        self.zoom = 2
+        self.shift = 0
+        self.track = True
+        self.selected = None
+
+    def follow(self, pos):
+        self.u, self.v = project(*pos)
+        self.track = True
+
+    def pan(self, dx, dy):
+        self.track = False
+        self.selected = None
+        self.u += dx*SCALES[self.zoom]
+        self.v += dy*SCALES[self.zoom]
+
+    def point(self, i, j):
+        s = SCALES[self.zoom]
+        return (self.u+(i+0.5-self.w/2.0)*s,self.v+(j+0.5-self.h/2.0)*s)
+
+    def screen(self, pos):
+        u,v = project(*pos)
+        return ((u-self.u)/SCALES[self.zoom]+self.w/2.0,
+                (v-self.v)/SCALES[self.zoom]+self.h/2.0)
+
+
+def parse_pin(text,dim):
+    if not text or len(text)>100:
+        return None
+    prefix = 'Diorama D%d ['%dim
+    if not text.startswith(prefix) or not text.endswith(']'):
+        return None
+    try:
+        x,y,z = [int(n.strip()) for n in text[len(prefix):-1].split(',')]
+    except (TypeError,ValueError):
+        return None
+    if abs(x)<=30000000 and abs(z)<=30000000 and -512<=y<=1024:
+        return (x,y,z)
+    return None

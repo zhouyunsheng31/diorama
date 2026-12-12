@@ -1,0 +1,88 @@
+"""Cross-check optimized paths against independent unaccelerated operations."""
+import random
+import unittest
+from test_map import World,river,Scene
+from test_integration import Memory,Widget
+from DioramaScripts.renderer import SKY_PATH,SUN_PATH,SKY,SUN,JITTER
+from DioramaScripts.atlas import Atlas,View
+from DioramaScripts.mapping import Frame
+from DioramaScripts.strips import Painter,pack
+
+
+class Slow(Scene):
+    def entry(self,x,v,start):
+        return start
+
+
+class Raster(unittest.TestCase):
+    def test_skip_air(self):
+        rng=random.Random(350)
+        w=river()
+        for i in range(240):
+            w.put(rng.randrange(-20,20),rng.randrange(5,55),rng.randrange(-20,55),
+                  rng.choice(['water','glass','stone','planks']))
+        fast=Scene(w)
+        slow=Slow(w)
+        for i in range(1400):
+            u,v,y=rng.uniform(-20,20),rng.uniform(-22,22),rng.randrange(-6,33)
+            self.assertEqual((fast.ray(u,v,y),fast.hit),(slow.ray(u,v,y),slow.hit))
+
+    def test_moving_columns(self):
+        a=Atlas(Memory())
+        v=View(14,12)
+        w=river()
+        columns=[Widget() for _ in range(v.w)]
+        for i,col in enumerate(columns):col.pos=(i*3,0)
+        parts={}
+        q=Painter(lambda k:parts.setdefault(k,Widget()),v.w,v.h,3,24,columns.__getitem__)
+        last=None
+        x=0
+        for move in [0,1,2,-1,-5,4]:
+            x+=move
+            pos=(x,10,0)
+            v.follow(pos)
+            f=Frame(a,w,None,None,pos,0,v,('d0_s',None,False))
+            q.shift(move)
+            for i,j,c in f.render(previous=last):
+                if not f.unchanged:
+                    q.draw(i,j,f.details.get((i,j),(c,)*3))
+            expected=Frame(a,w,None,None,pos,0,v,('d0_s',None,False))
+            list(expected.render())
+            self.assertEqual(f.buffer,expected.buffer)
+            for i in range(v.w):
+                slot=q.slots[i]
+                self.assertEqual(columns[slot].pos,(3*i,0))
+                colors=[]
+                for j in range(v.h):
+                    colors.extend(expected.details.get((i,j),(expected.buffer[i,j],)*3))
+                self.assertEqual(q.cache[slot],pack(colors,24))
+            last=f
+
+    def test_limits(self):
+        for n,k in [(120,13),(192,16)]:
+            colors=[(i,i*83%256,i*77%256) for i in range(n)]
+            spans=pack(colors,k)
+            self.assertLessEqual(len(spans),k)
+            self.assertEqual([i for y,h,c in spans for i in range(y,y+h)],list(range(n)))
+
+    def test_repaint(self):
+        ctrl={}
+        p=Painter(lambda k:ctrl.setdefault(k,Widget()),1,4,4,4)
+        for a in range(2):
+            for j in range(4):p.draw(0,j,[(50,40,10)]*4)
+            self.assertEqual(p.calls,3)
+        self.assertEqual(ctrl[0].size,(4,16))
+
+    def test_layout_budget(self):
+        from ui_builder import ui
+        defs=ui()
+        for key,width,limit in [('WorldMap',64,16),('MapHUD',40,13)]:
+            root=defs[key]['controls'][0]['root']
+            board=next(n['map'] for n in root['controls'] if 'map' in n)
+            for i in range(width):
+                self.assertEqual(len(board['controls'][i]['col%d'%i]['controls']),limit)
+
+    def test_thin_surface(self):
+        # One projection cell contains two clearly separate colour samples.
+        rgb=[(10,20,30)]*4+[(167,121,71)]+[(10,20,30)]*7
+        self.assertIn((4,1,(167,121,71)),pack(rgb,3))

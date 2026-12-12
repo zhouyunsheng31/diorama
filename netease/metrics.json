@@ -1,0 +1,140 @@
+{
+  "runs": 5,
+  "method": "median, Python 3, synthetic world and no-op widget methods, no engine",
+  "0.2.0": {
+    "river": {
+      "ms": 1613.86,
+      "heights": 10698,
+      "blocks": 7510,
+      "painted": 3072,
+      "writes": 3072,
+      "pan_ms": 29.51,
+      "pan_heights": 2905,
+      "pan_blocks": 66,
+      "pan_writes": 1186
+    },
+    "detail": {
+      "ms": 820.72,
+      "heights": 4572,
+      "blocks": 3278,
+      "painted": 3072,
+      "writes": 3072,
+      "pan_ms": 27.82,
+      "pan_heights": 1461,
+      "pan_blocks": 192,
+      "pan_writes": 2008
+    },
+    "hud": {
+      "ms": 75.73,
+      "heights": 4746,
+      "blocks": 3974,
+      "painted": 1600,
+      "writes": 1600,
+      "pan_ms": 3.96,
+      "pan_heights": 591,
+      "pan_blocks": 84,
+      "pan_writes": 455
+    },
+    "hudFine": {
+      "ms": 872.51,
+      "heights": 6858,
+      "blocks": 5290,
+      "painted": 1600,
+      "writes": 1600,
+      "pan_ms": 21.81,
+      "pan_heights": 2135,
+      "pan_blocks": 272,
+      "pan_writes": 952
+    },
+    "coast": {
+      "ms": 1426.67,
+      "heights": 10301,
+      "blocks": 11126,
+      "painted": 3072,
+      "writes": 3072,
+      "pan_ms": 27.36,
+      "pan_heights": 2400,
+      "pan_blocks": 243,
+      "pan_writes": 2623
+    },
+    "close": {
+      "ms": 768.06,
+      "heights": 4400,
+      "blocks": 4958,
+      "painted": 3072,
+      "writes": 3072,
+      "pan_ms": 29.51,
+      "pan_heights": 1132,
+      "pan_blocks": 369,
+      "pan_writes": 2518
+    }
+  },
+  "0.3.0": {
+    "river": {
+      "ms": 406.48,
+      "heights": 10638,
+      "blocks": 7508,
+      "painted": 672,
+      "writes": 1990,
+      "pan_ms": 8.36,
+      "pan_heights": 120,
+      "pan_blocks": 62,
+      "pan_writes": 64
+    },
+    "detail": {
+      "ms": 184.36,
+      "heights": 4513,
+      "blocks": 3276,
+      "painted": 690,
+      "writes": 2064,
+      "pan_ms": 7.96,
+      "pan_heights": 87,
+      "pan_blocks": 55,
+      "pan_writes": 150
+    },
+    "hud": {
+      "ms": 50.49,
+      "heights": 4841,
+      "blocks": 3974,
+      "painted": 371,
+      "writes": 958,
+      "pan_ms": 2.22,
+      "pan_heights": 105,
+      "pan_blocks": 69,
+      "pan_writes": 59
+    },
+    "hudFine": {
+      "ms": 228.76,
+      "heights": 6811,
+      "blocks": 5283,
+      "painted": 452,
+      "writes": 1296,
+      "pan_ms": 5.58,
+      "pan_heights": 107,
+      "pan_blocks": 54,
+      "pan_writes": 75
+    },
+    "coast": {
+      "ms": 429.28,
+      "heights": 10254,
+      "blocks": 11116,
+      "painted": 1024,
+      "writes": 3043,
+      "pan_ms": 9.73,
+      "pan_heights": 114,
+      "pan_blocks": 63,
+      "pan_writes": 111
+    },
+    "close": {
+      "ms": 197.37,
+      "heights": 4336,
+      "blocks": 4943,
+      "painted": 1024,
+      "writes": 3030,
+      "pan_ms": 8.79,
+      "pan_heights": 100,
+      "pan_blocks": 65,
+      "pan_writes": 154
+    }
+  }
+}
