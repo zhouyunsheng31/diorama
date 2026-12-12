@@ -1,1 +1,1 @@
-module.exports = require('../../api/openapi');
+module.exports = require('../../lib/openapi-handler');

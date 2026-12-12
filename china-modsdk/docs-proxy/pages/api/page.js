@@ -1,1 +1,1 @@
-module.exports = require('../../api/page');
+module.exports = require('../../lib/page-handler');

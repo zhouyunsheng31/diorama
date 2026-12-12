@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const handler = require('../api/page');
-const openapi = require('../api/openapi');
+const handler = require('../lib/page-handler');
+const openapi = require('../lib/openapi-handler');
 
 function responseRecorder() {
   const headers = {};
