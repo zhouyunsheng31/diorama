@@ -26,6 +26,20 @@ test('builds a GPT Action OpenAPI schema for the request host', () => {
   assert.equal(openapi.makeSpec('bad/host').servers[0].url, 'https://diorama-sdk-docs-proxy.vercel.app');
 });
 
+test('OpenAPI uses the public request alias instead of the protected deployment hostname', () => {
+  const oldVercelUrl = process.env.VERCEL_URL;
+  const oldProductionUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  process.env.VERCEL_URL = 'diorama-sdk-docs-proxy-14y5id492-shadow-b686.vercel.app';
+  process.env.VERCEL_PROJECT_PRODUCTION_URL = 'diorama-sdk-docs-proxy.vercel.app';
+  const res = responseRecorder();
+  openapi({ method: 'GET', headers: { host: 'diorama-sdk-docs-proxy.vercel.app' } }, res);
+  assert.equal(res.body.servers[0].url, 'https://diorama-sdk-docs-proxy.vercel.app');
+  if (oldVercelUrl === undefined) delete process.env.VERCEL_URL;
+  else process.env.VERCEL_URL = oldVercelUrl;
+  if (oldProductionUrl === undefined) delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  else process.env.VERCEL_PROJECT_PRODUCTION_URL = oldProductionUrl;
+});
+
 test('accepts only official docs pages', () => {
   const url = handler.resolveDocsUrl('/guide/python-scripting.html');
   assert.equal(url.href, 'https://mc.163.com/newdev/docs/guide/python-scripting.html');
