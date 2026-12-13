@@ -1,0 +1,269 @@
+"""Exercise the real mobile scheduler through a mock NetEase screen and clock."""
+import unittest
+from unittest.mock import patch
+from itertools import count
+from types import SimpleNamespace as NS
+import test_integration as harness
+from ui_builder import ui, packed_ui
+from village import BirchForest
+from test_map import World
+from DioramaScripts.live import MIST
+
+
+class Mobile(unittest.TestCase):
+    def setUp(self):
+        self.t=t=harness.Integration()
+        t.setUp()
+        self.pos=[-40,99,-16]
+        self.yaw=0
+        t.sys.blocks=BirchForest()
+        t.sys.biome=NS(GetBiomeName=lambda p:'minecraft:birch_forest')
+        t.factory.CreatePos=lambda eid:NS(GetFootPos=lambda:tuple(self.pos))
+        t.factory.CreateRot=lambda eid:NS(GetRot=lambda:(0,self.yaw))
+        t.sys.clock=NS(GetTime=lambda:4000)
+        t.sys.game.GetEntitiesAround=lambda *a:[]
+        t.sys.changes=[]
+        t.sys.edits=0
+
+    def verify_view(self,h,complete=True):
+        """Validate world-to-slot mapping AND actual screen-space transform."""
+        f=h.frame
+        self.assertTrue(h.ctrl('/map').visible)
+        self.assertEqual(f.pos,tuple(self.pos))
+        self.assertEqual(f.name,'d0_s')
+        cols,rows=f.view.w//4+1,f.view.h//4+1
+        tx0,ty0=h.board.track.pos
+        for i in range(f.view.w):
+            x=f.x0+i
+            for j in range(f.view.h):
+                y=f.y0+j
+                idx=(x//4)%cols+(y//4)%rows*cols
+                slot=h.board.slots[idx]
+                gx,gy=slot.node.pos
+                self.assertEqual((tx0+gx+x%4*h.unit,ty0+gy+y%4*h.unit),(i*h.unit,j*h.unit))
+                self.assertEqual(slot.identity,(f.name,f.view.zoom,x//4,y//4))
+                if not complete and slot.covered:
+                    self.assertGreater(getattr(slot.cover,'alpha',1),0)
+                    self.assertTrue(hasattr(slot.cover,'color'))
+                    continue
+                self.assertFalse(slot.covered)
+                self.assertEqual(slot.cover.alpha,0)
+                rgb,hit,tex=f.cell(i,j)
+                self.assertIsNotNone(hit)
+                img=slot.cells[x%4*4+y%4]
+                self.assertEqual(img.color,tuple(c/255 for c in rgb))
+                if complete and h.uv:
+                    self.assertEqual(getattr(img,'uv',(0,0)),(tex%4*4,tex//4*4))
+
+    def test_slow_frame_sprint_turn_and_teleport(self):
+        t=self.t
+        h=t.open('MapHUD')
+        ticker=count()
+        # A clock that exceeds the work budget on the first tile every time.
+        with patch.object(t.client.time,'time',side_effect=lambda:1000+next(ticker)*.006):
+            for k in range(55):
+                self.pos[:]=[-40+k if k<32 else 160-k,99,-16+2*k]
+                self.yaw=k*45
+                h.step()
+                self.assertIsNotNone(h.job)
+                self.assertTrue(h.ctrl('/map').visible)
+                self.assertTrue(h.ctrl('/map/needle').visible)
+                self.assertTrue(h.ctrl('/map/needle').sprite.endswith('arrow%d'%(k%8)))
+                self.assertEqual(h.frame.pos,tuple(self.pos))
+                self.assertGreater(h.frame.drawn,0)
+                if k in (0,16,31,32,54):self.verify_view(h,False)
+            t.render()
+            self.verify_view(h)
+            h.ctrl('/map').visible=False
+            h.health_check=0
+            h.step()
+            self.assertTrue(h.ctrl('/map').visible)
+
+    def test_hud_survives_close_and_respects_switch(self):
+        t=self.t
+        h=t.open('MapHUD')
+        t.render()
+        widgets=t.widgets
+        for k in range(6):
+            t.click('open')
+            h.step()
+            self.assertFalse(h.ctrl('/map').visible)
+            t.render()
+            if k in (2,3):
+                t.click('layertab')
+                t.click('hud')
+            self.pos[0]+=4
+            t.click('close')
+            self.assertEqual(h.ctrl('/map').visible,k!=2)
+            self.assertTrue(h.ctrl('/open').visible)
+            t.screen,t.widgets=h,widgets
+            t.render()
+            if k!=2:self.verify_view(h)
+
+    def test_negative_coordinates_wrap_and_rebase(self):
+        t=self.t
+        h=t.open('MapHUD')
+        for x,z in [(-40,-16),(-39,-16),(-1,-1),(0,0),(1,1),(76,-94),(-312,254)]:
+            self.pos[:]=[x,99,z]
+            t.render()
+            self.verify_view(h)
+            if x==-39:self.assertGreaterEqual(h.frame.reused,1440)
+            self.assertIsNotNone(h.target())
+
+    def test_zoom_out_still_samples_edges(self):
+        t=self.t
+        t.sys.atlas.options['zoom']=9
+        h=t.open('MapHUD')
+        t.render()
+        t.click('minus')
+        t.render()
+        self.assertEqual(h.view.zoom,3)
+        self.verify_view(h)
+        t.click('open')
+        t.render()
+        t.click('minus')
+        t.render()
+        self.verify_view(t.screen)
+
+    def test_unavailable_then_loaded(self):
+        t=self.t
+        h=t.open('MapHUD')
+        engine=t.sys.blocks
+        t.sys.blocks=NS(GetTopBlockHeight=lambda p:None,GetBlock=lambda p:None)
+        with patch.object(t.client.time,'time',return_value=100):
+            t.render()
+            self.assertTrue(h.ctrl('/map').visible)
+            self.assertEqual(h.frame.cell(20,20),(MIST,None,0))
+        t.sys.blocks=engine
+        with patch.object(t.client.time,'time',return_value=102):
+            t.render()
+            self.verify_view(h)
+
+    def test_deferred_texture_pass_survives_interrupt(self):
+        t=self.t
+        h=t.open('MapHUD')
+        ticker=count()
+        with patch.object(t.client.time,'time',side_effect=lambda:1000+next(ticker)*.006):
+            h.step()
+            for _ in range(240):
+                if h.frame.drawn==h.frame.total:break
+                h.step()
+            self.assertEqual(h.frame.drawn,h.frame.total)
+            self.assertFalse(any(hasattr(n,'uv') for n in t.widgets.values()))
+            h.step()
+            self.assertTrue(any(hasattr(n,'uv') for n in t.widgets.values()))
+            self.pos[0]+=3
+            t.render()
+            self.verify_view(h)
+
+    def test_optional_texture_failure_keeps_colors(self):
+        t=self.t
+        h=t.open('MapHUD')
+        with patch.object(harness.Widget,'SetSpriteUV',side_effect=RuntimeError('no UV')):
+            t.render()
+        self.assertFalse(h.uv)
+        self.verify_view(h)
+
+    def test_manual_detail_only_on_stationary_large_view(self):
+        t=self.t
+        h=t.open('MapHUD')
+        t.render()
+        self.assertEqual(h.opt['hd'],0)
+        t.click('open')
+        t.render()
+        b=t.screen
+        b.still=0
+        b.step()
+        self.assertIsNone(b.detail.task)
+        t.click('hd')
+        t.render()
+        b.still=0
+        b.step()
+        self.assertIsNotNone(b.detail.task)
+        self.pos[0]+=1
+        b.step()
+        self.assertIsNone(b.detail.task)
+        t.click('close')
+        h.step()
+        h.still=0
+        h.step()
+        self.assertIsNone(h.detail.task)
+
+    def test_edit_invalidates_shared_terrain(self):
+        t=self.t
+        w=t.sys.blocks=World()
+        self.pos[:]=[0,1,0]
+        h=t.open('MapHUD')
+        t.render()
+        before=h.frame.cell(20,20)
+        x,y,z=before[1]
+        w.put(x,y,z,'lava')
+        t.client.MapClient.edit(t.sys,dict(dim=0,pos=[x,y,z]))
+        t.render()
+        self.assertEqual(h.frame.cell(20,20)[0],(255,121,20))
+        self.assertGreater(h.frame.reused,0)
+        self.verify_view(h)
+
+    def test_follow_on_foot_under_the_canopy(self):
+        t=self.t
+        w=t.sys.blocks
+        h=t.open('MapHUD')
+        underneath=0
+        for x in range(-47,-28):
+            y=w.ground(x,-16)+1
+            self.pos[:]=[x,y,-16]
+            if w.GetTopBlockHeight((x,-16))>y+4:
+                underneath+=1
+            t.render()
+            self.assertEqual(h.frame.name,'d0_s')
+            self.assertTrue(h.ctrl('/map').visible)
+        self.assertGreater(underneath,3)
+        self.verify_view(h)
+
+    def test_templates_expand_as_designed(self):
+        import json
+        plain=ui()
+        packed=packed_ui()
+        def expand(n,defs):
+            out=dict(n)
+            if 'controls' in out:
+                out['controls']=[]
+                for row in n['controls']:
+                    key,spec=next(iter(row.items()))
+                    k,_,ref=key.partition('@')
+                    if ref:
+                        ns,control=ref.split('.')
+                        self.assertEqual(ns,defs['namespace'])
+                        spec=dict(defs[control],**spec)
+                    out['controls'].append({k:expand(spec,defs)})
+            return out
+        for name in ('MapHUD','WorldMap'):
+            self.assertEqual(expand(plain[name],plain),expand(packed[name],packed))
+        self.assertLess(len(json.dumps(packed)),len(json.dumps(plain))//3)
+
+    def test_board_pages_and_image_sizes(self):
+        defs=ui()
+        def check(spec):
+            if spec.get('type')=='image':
+                self.assertIs(spec['keep_ratio'],False)
+                self.assertIs(spec['fill'],True)
+            for child in spec.get('controls',[]):
+                for v in child.values():check(v)
+        for key in ('WorldMap','MapHUD','surface','cell'):check(defs[key])
+        t=self.t
+        h=t.open('WorldMap')
+        root=defs['WorldMap']['controls'][0]['root']
+        children={k:n for row in root['controls'] for k,n in row.items()}
+        for i,tab in enumerate(t.client.TABS):
+            t.click(tab)
+            occupied=set()
+            for k in t.client.TABS+('close',)+t.client.PAGES[i]:
+                n=children[k]
+                x,y=n['offset']
+                w,height=n['size']
+                self.assertTrue(266<=x and x+w<=368 and 0<=y and y+height<=222)
+                rect={(a,b) for a in range(x,x+w) for b in range(y,y+height)}
+                self.assertFalse(rect & occupied,k)
+                occupied.update(rect)
+                self.assertTrue(h.ctrl('/'+k).visible)
+            self.assertTrue(h.ctrl('/'+tab+'/on').visible)

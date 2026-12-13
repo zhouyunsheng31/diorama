@@ -5,7 +5,7 @@ from DioramaScripts.renderer import S, C, project
 
 LEVELS = (1, 4, 16, 64, 256)
 SCALES = (0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256)
-DEFAULT = dict(quality=1, slime=0, radar=1, mode=0, grid=0, night=1, zoom=2, hud=1,
+DEFAULT = dict(hd=0,quality=1, slime=0, radar=1, mode=0, grid=0, night=1, zoom=2, hud=1,
                pins=1, fog=1, shade=1, danger=0)
 
 

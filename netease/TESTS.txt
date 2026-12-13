@@ -30,6 +30,18 @@ test_reuse (test_integration.More.test_reuse) ... ok
 test_slime (test_integration.More.test_slime) ... ok
 test_water_depth (test_integration.More.test_water_depth) ... ok
 test_zoom (test_integration.More.test_zoom) ... ok
+test_board_pages_and_image_sizes (test_live.Mobile.test_board_pages_and_image_sizes) ... ok
+test_deferred_texture_pass_survives_interrupt (test_live.Mobile.test_deferred_texture_pass_survives_interrupt) ... ok
+test_edit_invalidates_shared_terrain (test_live.Mobile.test_edit_invalidates_shared_terrain) ... ok
+test_follow_on_foot_under_the_canopy (test_live.Mobile.test_follow_on_foot_under_the_canopy) ... ok
+test_hud_survives_close_and_respects_switch (test_live.Mobile.test_hud_survives_close_and_respects_switch) ... ok
+test_manual_detail_only_on_stationary_large_view (test_live.Mobile.test_manual_detail_only_on_stationary_large_view) ... ok
+test_negative_coordinates_wrap_and_rebase (test_live.Mobile.test_negative_coordinates_wrap_and_rebase) ... ok
+test_optional_texture_failure_keeps_colors (test_live.Mobile.test_optional_texture_failure_keeps_colors) ... ok
+test_slow_frame_sprint_turn_and_teleport (test_live.Mobile.test_slow_frame_sprint_turn_and_teleport) ... ok
+test_templates_expand_as_designed (test_live.Mobile.test_templates_expand_as_designed) ... ok
+test_unavailable_then_loaded (test_live.Mobile.test_unavailable_then_loaded) ... ok
+test_zoom_out_still_samples_edges (test_live.Mobile.test_zoom_out_still_samples_edges) ... ok
 test_bridge (test_map.Tests.test_bridge) ... ok
 test_pack (test_map.Tests.test_pack) ... ok
 test_projection (test_map.Tests.test_projection) ... ok
@@ -43,25 +55,35 @@ test_static_preview_covers_every_pixel (test_strips.Raster.test_static_preview_c
 test_thin_surface (test_strips.Raster.test_thin_surface) ... ok
 
 ----------------------------------------------------------------------
-Ran 43 tests in 3.917s
+Ran 55 tests in 2.857s
 
 OK
 [DioramaCN] detail disabled: ValueError('detail GetSize mismatch: (3, 3) vs (4.0, 4.0)')
 [DioramaCN] UI ready
-[DioramaCN] frame 0.269s
 [DioramaCN] UI ready
-[DioramaCN] frame 0.455s
 [DioramaCN] UI ready
-[DioramaCN] frame 0.254s
-[DioramaCN] frame 0.009s
 [DioramaCN] UI ready
-[DioramaCN] frame 0.449s
-[DioramaCN] frame 0.013s
 [DioramaCN] UI ready
-[DioramaCN] frame 0.235s
-[DioramaCN] frame 0.349s
 [DioramaCN] UI ready
 [DioramaCN] update failed, retry 1: RuntimeError('not loaded')
-[DioramaCN] frame 0.246s
 [DioramaCN] UI ready
-[DioramaCN] frame 0.447s
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] texture fallback RuntimeError('no UV')
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready

@@ -5,12 +5,18 @@ import mod.client.extraClientApi as api
 from DioramaScripts.renderer import project
 from DioramaScripts.detail import Detail
 from DioramaScripts.atlas import Atlas, View, SCALES, coordinate, parse_pin
-from DioramaScripts.mapping import Frame, layer_info, classify, icon_pos
+from DioramaScripts.live import Board, Terrain, LiveFrame
+from DioramaScripts.mapping import layer_info, classify, icon_pos
 
 NS = 'DioramaCN'
 ACTIONS = ('close','plus','minus','home','mode','up','down','pin','next','delete',
            'copy','grid','night','quality','radar','pins','fog','shade','danger','hud',
-           'west','east','north','south','slime','mark','paste','tp','rename')
+           'west','east','north','south','slime','mark','paste','tp','rename','hd','viewtab','pintab','layertab')
+TABS = ('viewtab','pintab','layertab')
+PAGES = (('home','plus','minus','west','east','north','south','mode','quality','hd','up','down'),
+         ('pin','next','mark','delete','copy','paste','tp','rename','namehint','namebox'),
+         ('shade','night','radar','pins','fog','grid','slime','danger','hud','legend'))
+SWITCHES = ('quality','hd','shade','night','radar','pins','fog','grid','slime','danger','hud')
 SYSTEM = None
 
 
@@ -29,7 +35,7 @@ class MapClient(api.GetClientSystemCls()):
         global SYSTEM
         super(MapClient,self).__init__(namespace,systemName)
         SYSTEM = self
-        self.full = None
+        self.hud = self.full = None
         self.light = self.beacon = self.destination = None
         self.changes = []
         self.edits = 0
@@ -43,7 +49,7 @@ class MapClient(api.GetClientSystemCls()):
 
     def ready(self,args):
         self.versions = version_info()
-        print('[DioramaCN] 0.4.2 target=3.10 engine=%s minecraft=%s'%self.versions)
+        print('[DioramaCN] 0.5.0 target=3.10 engine=%s minecraft=%s'%self.versions)
         self.factory = api.GetEngineCompFactory()
         level = api.GetLevelId()
         self.blocks = self.factory.CreateBlockInfo(level)
@@ -54,7 +60,7 @@ class MapClient(api.GetClientSystemCls()):
         for key in ('MapHUD','WorldMap'):
             api.RegisterUI(NS,key,'DioramaScripts.client.'+key,'diorama_cn.'+key)
         api.RegisterUI(NS,'Beacon','DioramaScripts.client.Beacon','diorama_cn.Beacon')
-        self.hud = api.CreateUI(NS,'MapHUD',{'isHud':1})
+        api.CreateUI(NS,'MapHUD',{'isHud':1})
 
     def edit(self,args):
         self.changes = (self.changes+[args])[-16:]
@@ -110,25 +116,35 @@ class MapHUD(api.GetScreenNodeCls()):
         self.opt = self.atlas.options
         self.view = View(64,48) if self.big else View(40,40)
         self.unit = 4 if self.big else 2
-        self.view.zoom = 2 if self.big else self.opt['zoom']
-        self.last,self.labels = {},{}
-        self.cells = {}
+        # The HUD always follows a locally sampled range, even on a save
+        # last opened at a distant atlas-only zoom.
+        self.view.zoom = 2 if self.big else min(3,self.opt['zoom'])
+        self.labels = {}
+        self.page = None
+        self.switches = {}
+        self.arrow = None
+        self.uv = True
+        self.health_check = 0
+        self.board = Board(self)
+        if not hasattr(self.sys,'terrain'):
+            self.sys.terrain = Terrain()
+        self.terrain = self.sys.terrain
+        self.still = 0
+        self.map_visible = None
         self.job = self.frame = self.key = self.dim = self.pos = self.drag = None
         self.deadline = self.overlay_time = self.save_time = 0
         self.retry_at = 0
         self.failures = 0
         self.icon_state = {}
+        self.icon_nodes = {}
         self.error = False
         self.detail = Detail(self)
         self.edit_counter = 0
         self.button_state = None
-        self.ctrl_ready = False
         self.overlay_error = False
         self.notice = ''
         self.notice_time = 0
         self.pending = None
-        self.profile = 0
-        self.fresh_until = 0
         for name in (ACTIONS if self.big else ('open','plus','minus')):
             b = self.ctrl('/'+name).asButton()
             b.AddTouchEventParams({'isSwallow':True,'action':name})
@@ -141,8 +157,55 @@ class MapHUD(api.GetScreenNodeCls()):
             b.SetButtonTouchMoveCallback(self.move)
             b.SetButtonTouchUpCallback(self.release)
             b.SetButtonTouchCancelCallback(self.release)
-        self.ctrl('/map').SetVisible(False)
+            self.select_page(0)
+        else:
+            self.sys.hud=self
+        self.visibility()
         print('[DioramaCN] UI ready')
+
+    def select_page(self,page):
+        if self.page==page:
+            return
+        for i,keys in enumerate(PAGES):
+            if i==page or i==self.page:
+                for name in keys:
+                    self.ctrl('/'+name).SetVisible(i==page,False)
+            self.ctrl('/'+TABS[i]+'/on').SetVisible(i==page,False)
+        self.page=page
+        self.overlay_time=0
+        self.sync_switches()
+        self.UpdateScreen(False)
+
+    def sync_switches(self):
+        for key in SWITCHES:
+            on=bool(self.opt[key])
+            if self.switches.get(key)!=on:
+                self.ctrl('/'+key+'/on').SetVisible(on,False)
+                self.switches[key]=on
+
+    def visibility(self):
+        # Visibility is a function of current UI state, never render progress.
+        active=self.big or not self.sys.full
+        visible=active and (self.big or bool(self.opt['hud'])) and self.dim!=-1
+        if visible and self.map_visible and time.time()>=self.health_check:
+            self.health_check=time.time()+1
+            if not self.ctrl('/map').GetVisible():
+                self.map_visible=False
+        changed=visible!=self.map_visible
+        if changed:
+            self.ctrl('/map').SetVisible(visible,False)
+            self.map_visible=visible
+        if not self.big:
+            state=(active,active and bool(self.opt['hud']))
+            if self.button_state!=state:
+                changed=True
+                self.ctrl('/open').SetVisible(active,False)
+                for key in ('plus','minus'):
+                    self.ctrl('/'+key).SetVisible(state[1],False)
+                self.button_state=state
+        if changed:
+            self.UpdateScreen(False)
+        return visible
 
     def ctrl(self,path):
         return self.GetBaseUIControl('/root'+path)
@@ -186,6 +249,9 @@ class MapHUD(api.GetScreenNodeCls()):
 
     def action(self,args):
         a = (args.get('AddTouchEventParams') or {}).get('action') or args['ButtonPath'].split('/')[-1]
+        if a in TABS:
+            self.select_page(TABS.index(a))
+            return
         if a=='open':
             if not self.sys.full:
                 api.PushScreen(NS,'WorldMap')
@@ -201,7 +267,11 @@ class MapHUD(api.GetScreenNodeCls()):
             v.follow(self.pos)
             v.shift,v.selected = 0,None
         elif a in ('plus','minus'):
-            v.zoom = max(0,min(len(SCALES)-1,v.zoom+(-1 if a=='plus' else 1)))
+            limit = len(SCALES)-1 if self.big else 3
+            zoom = max(0,min(limit,v.zoom+(-1 if a=='plus' else 1)))
+            if zoom==v.zoom:
+                return
+            v.zoom = zoom
             if not self.big:
                 self.opt['zoom'] = v.zoom
         elif a=='mark':
@@ -282,8 +352,20 @@ class MapHUD(api.GetScreenNodeCls()):
             return
         elif a in self.opt:
             self.opt[a] = 1-self.opt[a]
+            if a=='hd' and self.opt[a]:
+                self.opt['quality']=1
+                self.detail.disabled=False
+                self.tell('静止后绘制原画' if v.zoom<=2 else '放大至 1:1 后绘制原画')
+            if a=='quality' and not self.opt[a]:
+                self.opt['hd']=0
+            if self.big:
+                self.sync_switches()
+                self.UpdateScreen(False)
         self.atlas.state()
-        self.invalidate()
+        if a in ('home','plus','minus','next','paste','mode','up','down','shade','quality','hd',
+                 'night','grid','fog','danger','slime'):
+            self.invalidate()
+        self.overlay_time=0
 
     def target(self):
         if self.frame:
@@ -291,7 +373,12 @@ class MapHUD(api.GetScreenNodeCls()):
 
     def Destroy(self):
         if getattr(self,'sys',None) and self.big:
-            self.sys.full = None
+            if self.sys.full is self:
+                self.sys.full = None
+                hud=getattr(self.sys,'hud',None)
+                if hud:
+                    hud.invalidate()
+                    hud.visibility()
             self.atlas.flush(8)
 
     def Update(self):
@@ -306,10 +393,10 @@ class MapHUD(api.GetScreenNodeCls()):
             self.retry_at = time.time()+min(8,0.5*2**min(4,self.failures-1))
             if self.failures<=3 or self.failures%10==0:
                 print('[DioramaCN] update failed, retry %d: %r'%(self.failures,err))
-            self.last.clear()
-            self.cells.clear()
+            self.board.reset()
+            self.map_visible = None
             self.job = self.key = self.frame = None
-            self.deadline = self.fresh_until = 0
+            self.deadline = 0
             self.overlay_time = 0
             try:
                 self.detail.reset(True)
@@ -317,166 +404,146 @@ class MapHUD(api.GetScreenNodeCls()):
             except Exception:
                 pass
 
-    def paint(self,i,j,c):
-        # Preview geometry is fixed in JSON. Never depend on runtime resizing.
-        key = j*self.view.w+i
-        if self.last.get(key)==c:
-            return
-        if key not in self.cells:
-            self.cells[key] = self.ctrl('/map/col%d/p%d'%(i,j)).asImage()
-        self.cells[key].SetSpriteColor(tuple(channel/255.0 for channel in c))
-        self.last[key] = c
-
     def step(self):
         sys = self.sys
-        if not self.big:
-            state = (not sys.full, bool(self.opt['hud']))
-            if self.button_state != state:
-                if not all(state):
-                    self.ctrl('/map').SetVisible(False)
-                self.ctrl('/open').SetVisible(state[0])
-                for name in ('plus','minus'):
-                    self.ctrl('/'+name).SetVisible(state[0] and state[1])
-                self.button_state = state
         if not self.big and (sys.full or not self.opt['hud']):
-            if self.frame is not None:
-                self.invalidate()
+            self.visibility()
             return
-        if self.edit_counter!=getattr(sys,'edits',0):
-            self.detail.reset(True)
-            self.edit_counter=sys.edits
-        dim = sys.game.GetCurrentDimension()
+        dim=sys.game.GetCurrentDimension()
         if dim!=self.dim:
-            if self.dim is not None:
-                self.ctrl_ready = True
             self.detail.reset(True)
-            self.dim = dim
-            self.last.clear()
+            self.dim=dim
             self.invalidate()
-            self.pos = None
-            self.view.track,self.view.shift,self.view.selected = True,0,None
-            self.ctrl('/map').SetVisible(False)
-        if dim==-1:
+            self.pos=None
+            self.view.track,self.view.shift,self.view.selected=True,0,None
+        if not self.visibility():
             return
-        me = api.GetLocalPlayerId()
-        foot = sys.factory.CreatePos(me).GetFootPos()
+        me=api.GetLocalPlayerId()
+        foot=sys.factory.CreatePos(me).GetFootPos()
         if not foot:
             return
-        pos = self.pos = coordinate(foot)
-        now = time.time()
-        if now>=self.save_time:
-            self.atlas.flush(2)
-            self.save_time = now+0.35
-        v = self.view
-        if self.job is not None and v.track and max(abs(pos[k]-self.frame.pos[k]) for k in range(3))>16:
-            self.invalidate()
-            self.ctrl('/map').SetVisible(False)
-        if self.job is None:
-            if v.track:
-                v.follow(pos)
-                # Align nearby views to a common raster so walking reuses old pixels.
-                scale = SCALES[v.zoom]
-                if scale<=1:
-                    v.v = round(v.v/scale)*scale
-            key = (dim,v.u,v.v,v.zoom,pos[1],v.shift)
-            changes = getattr(sys,'changes',[])
-            sys.changes = []
-            patches = [project(*item['pos']) for item in changes if item['dim']==dim]
-            if self.key!=key or patches or (now>=self.deadline and self.detail.task is None):
-                layer = layer_info(sys.blocks,dim,pos,self.opt['mode'],v.shift)
-                lights = sys.light if sys.light and sys.light['dim']==dim else None
-                hour = (sys.clock.GetTime() or 0)%24000
-                night = max(0,min(1,(hour-12000)/1500.0,(24000-hour)/1500.0))
-                old = self.frame
-                if self.key!=key or patches:
-                    self.detail.reset(bool(patches))
-                self.frame = Frame(self.atlas,sys.blocks,sys.biome,lights,pos,dim,v,layer,night)
-                partial = (patches and self.key==key and now<self.deadline and old and
-                           old.name==layer[0] and old.lighting==self.frame.lighting and old.night==self.frame.night)
-                if partial:
-                    self.frame.targets,self.frame.unknown = old.targets,old.unknown
-                    self.frame.buffer = old.buffer
-                    self.frame.details = old.details
-                reuse = old if (not patches and self.key!=key and now<self.fresh_until) else None
-                self.job,self.key,self.started = self.frame.render(patches if partial else None,reuse),key,now
-                self.fresh = not partial and not reuse
-        if now>=self.overlay_time:
-            self.overlay_time = now+0.25
+        now=time.time()
+        pos=self.pos=coordinate(foot)
+        v=self.view
+        scale=SCALES[v.zoom]
+        if v.track:
+            v.follow(pos)
+        # Snap both screens to one world-aligned lattice, including negative axes.
+        v.u=round(v.u/scale)*scale
+        v.v=round(v.v/scale)*scale
+        key=(dim,v.u,v.v,v.zoom,v.shift,self.opt['mode'])
+        moved=key!=self.key
+        edited=self.edit_counter!=getattr(sys,'edits',0)
+        if moved or edited or (self.job is None and not self.detail.task and now>=self.deadline):
+            changes=getattr(sys,'changes',[])
+            patches=[project(*item['pos']) for item in changes if item['dim']==dim]
+            sys.changes=[]
+            self.terrain.prepare(dim,now,patches)
+            self.edit_counter=getattr(sys,'edits',0)
+            layer=layer_info(sys.blocks,dim,pos,self.opt['mode'],v.shift)
+            lights=sys.light if sys.light and sys.light['dim']==dim else None
+            hour=(sys.clock.GetTime() or 0)%24000
+            night=max(0,min(1,(hour-12000)/1500.0,(24000-hour)/1500.0))
+            if moved or edited or not self.frame or self.frame.name!=layer[0]:
+                self.still=now
+                self.detail.reset(edited)
+            self.frame=LiveFrame(self.terrain,now,self.atlas,sys.blocks,sys.biome,lights,pos,dim,v,layer,night)
+            self.key=key
+            self.job=self.board.start(self.frame)
+            self.deadline=now+1.2
+        if moved or now>=self.overlay_time:
+            self.overlay_time=now+.12
             try:
                 self.overlay(me,foot,now)
             except Exception as err:
                 if not self.overlay_error:
                     print('[DioramaCN] overlay unavailable %r'%err)
-                    self.overlay_error = True
-        if self.job is None:
+                    self.overlay_error=True
+        if self.job is not None:
+            before=self.frame.drawn
+            # Always finish at least one unit; a new origin reuses finished tiles.
+            for _ in range(96):
+                try:
+                    next(self.job)
+                except StopIteration:
+                    self.job=None
+                    self.failures=0
+                    self.deadline=time.time()+1.2
+                    self.overlay_time=0
+                    break
+                if time.time()-now>=.005 and (self.frame.drawn!=before or self.frame.drawn==self.frame.total):
+                    break
+        if self.job is None and self.big and self.opt['hd'] and scale<=1 and now-self.still>.55:
+            if self.detail.task is None:
+                self.detail.begin(self.frame,self.unit,now,False)
             if self.detail.task is not None:
                 self.detail.step(time.time)
-                if not self.detail.task:
-                    self.deadline = now+4
-                return
-            if self.frame and self.opt['fog'] and self.frame.unknown:
-                i = self.profile%v.w
-                if any((i,j) in self.frame.unknown for j in range(v.h)):
-                    for j in range(v.h):
-                        c = self.frame.buffer[i,j]
-                        if (i,j) in self.frame.unknown:
-                            b = int(5*math.sin(now+i*.18+j*.12))
-                            c = (64+b,76+b,91+b)
-                        self.paint(i,j,c)
-                self.profile += 1
-            return
-        for _ in range(768):
-            pixel = next(self.job,None)
-            if pixel is None:
-                self.job = None
-                self.failures = 0
-                if self.fresh:
-                    self.fresh_until = time.time()+(4 if self.big else 2)
-                self.deadline = self.fresh_until
-                self.ctrl('/map').SetVisible(True)
-                self.detail.begin(self.frame,self.unit,now,False)
-                print('[DioramaCN] frame %.3fs'% (time.time()-self.started))
-                break
-            self.paint(*pixel)
-            if pixel[1]==v.h-1 and not self.ctrl_ready:
-                self.ctrl('/map').SetVisible(True)
-                self.ctrl_ready = True
-            if time.time()-now>=0.003:
-                break
+                if self.detail.task is None:
+                    self.deadline=time.time()+2
+        if now>=self.save_time and time.time()-now<.005:
+            self.atlas.flush(1)
+            self.save_time=now+.25
 
     def overlay(self,me,foot,now):
         s,v = self.sys,self.view
         rot = s.factory.CreateRot(me).GetRot() or (0,0)
-        compass = ('S','SW','W','NW','N','NE','E','SE')[int(math.floor(rot[1]/45.0+.5))%8]
+        heading=int(math.floor(rot[1]/45.0+.5))%8
+        compass = ('S','SW','W','NW','N','NE','E','SE')[heading]
+        arrow=self.ctrl('/map/needle')
+        point=icon_pos(v,foot)
+        if self.arrow is None or bool(point)!=self.arrow[0]:
+            arrow.SetVisible(bool(point))
+        if point:
+            if self.arrow is None or not self.arrow[0] or self.arrow[1]!=heading:
+                arrow.asImage().SetSprite('textures/ui/diorama_arrow%d'%heading)
+            if self.arrow is None or point!=self.arrow[2]:
+                arrow.SetPosition((point[0]*self.unit-6,point[1]*self.unit-6))
+        self.arrow=(bool(point),heading,point)
         zone = (s.biome.GetBiomeName(self.pos) or '?').split(':')[-1] if self.big else ''
         xyz = '%d %d %d'%self.pos
-        status = ('HD %d%%'%self.detail.progress if self.detail.task else ('HD' if self.detail.progress==100 else zone))
-        if self.job is not None:
-            status = '%d%%'%(100*len(self.frame.buffer)//(v.w*v.h))
-        elif self.detail.disabled:
-            status = 'SD'
-        elif self.detail.task is None and not self.detail.progress:
-            status = 'SD' if self.big else ''
+        status=''
         if self.big:
-            versions = getattr(s,'versions',('?','?'))
-            status = '0.4.2 %s %s %s'%(versions[1][:12],status,zone[:15])
+            if self.detail.task is not None:
+                status='HD %d/100'%self.detail.progress
+            elif self.detail.progress==100:
+                status='HD'
+            elif self.detail.disabled:
+                status='SD'
+            elif self.job is not None and self.frame.drawn==self.frame.total:
+                status='纹理'
+            elif self.job is not None:
+                status='%d/100'%(100*self.frame.drawn//max(1,self.frame.total))
+            else:
+                status='LIVE'
+            ver=getattr(s,'versions',('?','?'))[1][:12]
+            if self.page==2:
+                status='0.5.0   BE %s   %s'%(ver,status)
+            else:
+                zone={'plains':'平原','birch_forest':'白桦林','forest':'森林','river':'河流',
+                      'deep_ocean':'深海','ocean':'海洋','taiga':'针叶林','desert':'沙漠',
+                      'savanna':'热带草原','swamp':'沼泽','jungle':'丛林'}.get(zone,zone[:15])
+                status='%s    %s'%(zone,'实时' if status=='LIVE' else status)
         self.label('/map/status',('%s %s %s'%(compass,xyz,status)).strip())
         if self.big:
-            layer = self.frame.name if self.frame else ''
+            layer={0:'主世界',1:'下界',2:'末地'}.get(self.dim,'D%d'%self.dim)
+            if self.frame.scene.cut is not None:
+                layer+='  Y=%d'%self.frame.scene.cut
             p = self.target()
-            text = 'D%d  %s  %g x %g  %s'%(self.dim,layer,v.w*SCALES[v.zoom],v.h*SCALES[v.zoom],
-                       ('%d %d %d'%p) if p else '...')
+            aim='跟随玩家' if v.track else ('中心 %d %d %d'%p if p else '未探索')
+            text='%s    %g x %g    %s'%(layer,v.w*SCALES[v.zoom],v.h*SCALES[v.zoom],aim)
             if v.selected is not None and v.selected<len(self.atlas.pins):
                 pin = self.atlas.pins[v.selected]
                 title = self.atlas.name(pin)
                 if title:
                     text = u'%s  %d %d %d'%((title,)+tuple(pin[1:4]))
             self.label('/info',self.notice if now<self.notice_time else text)
-            self.label('/mode/title',('自动','地表','洞穴')[self.opt['mode']])
-            for key,name in [('slime','史莱姆'),('grid','区块'),('night','昼夜'),('quality','精细'),('radar','雷达'),
-                             ('pins','路标'),('fog','雾效'),('shade','光影'),('danger','暗区'),('hud','小图')]:
-                self.label('/'+key+'/title',name+(' +' if self.opt[key] else ' -'))
-        icons = [(foot,'@',(1,.65,.15),None)]
+            self.label('/mode/title',('自动 · '+('洞穴' if self.frame.scene.cut is not None else '地表'),
+                                        '地表模式','洞穴模式')[self.opt['mode']])
+            if self.switches.get('cross')!=v.track:
+                self.ctrl('/map/cross').SetVisible(not v.track)
+                self.switches['cross']=v.track
+        # Keep marker slot zero reserved for the local player's arrow.
+        icons = []
         if self.opt['pins']:
             for idx,p in enumerate(self.atlas.pins):
                 if p[0]==self.dim:
@@ -497,33 +564,49 @@ class MapHUD(api.GetScreenNodeCls()):
                              'neutral':(1,.87,.2)}[classify(name)]
                     dz = p[1]-foot[1]
                     icons.append((p,('^' if dz>4 else ('v' if dz<-4 else '')),color,classify(name)))
-        index = 0
+        index = 1
+        refresh = False
         for pos,name,color,face in icons:
             at = icon_pos(v,pos)
             if not at or index>=32:
                 continue
-            tag = self.ctrl('/map/m%d'%index)
-            sprite = self.ctrl('/map/face%d'%index)
+            previous=self.icon_state.get(index)
             state=(face,name,color,at)
-            if self.icon_state.get(index)==state:
+            if previous==state:
                 index += 1
                 continue
-            sprite.SetVisible(bool(face))
+            if index not in self.icon_nodes:
+                self.icon_nodes[index]=(self.ctrl('/map/m%d'%index),self.ctrl('/map/face%d'%index))
+            tag,sprite=self.icon_nodes[index]
+            if not previous or bool(previous[0])!=bool(face):
+                sprite.SetVisible(bool(face),False)
+                refresh=True
             if face:
-                sprite.asImage().SetSprite('textures/ui/diorama_'+face)
-                sprite.SetPosition((at[0]*self.unit-4,at[1]*self.unit-4))
-            tag.SetVisible(bool(name))
-            tag.SetPosition((at[0]*self.unit-8,at[1]*self.unit-(12 if face else 5)))
-            tag.asLabel().SetText(name)
-            tag.asLabel().SetTextColor(color)
+                if not previous or previous[0]!=face:
+                    sprite.asImage().SetSprite('textures/ui/diorama_'+face)
+                if not previous or not previous[0] or previous[3]!=at:
+                    sprite.SetPosition((at[0]*self.unit-4,at[1]*self.unit-4))
+            if not previous or bool(previous[1])!=bool(name):
+                tag.SetVisible(bool(name),False)
+                refresh=True
+            if name:
+                if not previous or not previous[1] or previous[3]!=at or bool(previous[0])!=bool(face):
+                    tag.SetPosition((at[0]*self.unit-8,at[1]*self.unit-(12 if face else 5)))
+                if not previous or previous[1]!=name:
+                    tag.asLabel().SetText(name)
+                if not previous or not previous[1] or previous[2]!=color:
+                    tag.asLabel().SetTextColor(color)
             self.icon_state[index]=state
             index += 1
         for n in list(self.icon_state):
             if n<index:
                 continue
             del self.icon_state[n]
-            self.ctrl('/map/m%d'%n).SetVisible(False)
-            self.ctrl('/map/face%d'%n).SetVisible(False)
+            for node in self.icon_nodes[n]:
+                node.SetVisible(False,False)
+            refresh=True
+        if refresh:
+            self.UpdateScreen(False)
 
 
 class WorldMap(MapHUD):

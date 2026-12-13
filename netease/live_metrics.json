@@ -1,0 +1,54 @@
+{
+  "DioramaCN-0.4.2.zip": {
+    "MapHUD": {
+      "cold": {
+        "ms": 217.17,
+        "block_and_height_reads": 14218,
+        "geometry_color_uv_alpha_writes": 1603
+      },
+      "mean_step_12_east": {
+        "ms": 7.78,
+        "block_and_height_reads": 212.5,
+        "geometry_color_uv_alpha_writes": 1385.92
+      }
+    },
+    "WorldMap": {
+      "cold": {
+        "ms": 413.65,
+        "block_and_height_reads": 21485,
+        "geometry_color_uv_alpha_writes": 3075
+      },
+      "mean_step_12_east": {
+        "ms": 11.53,
+        "block_and_height_reads": 178.83,
+        "geometry_color_uv_alpha_writes": 2582.25
+      }
+    }
+  },
+  "DioramaCN-0.5.0.zip": {
+    "MapHUD": {
+      "cold": {
+        "ms": 28.12,
+        "block_and_height_reads": 6312,
+        "geometry_color_uv_alpha_writes": 3463
+      },
+      "mean_step_12_east": {
+        "ms": 0.76,
+        "block_and_height_reads": 134.5,
+        "geometry_color_uv_alpha_writes": 88.33
+      }
+    },
+    "WorldMap": {
+      "cold": {
+        "ms": 50.9,
+        "block_and_height_reads": 10916,
+        "geometry_color_uv_alpha_writes": 6660
+      },
+      "mean_step_12_east": {
+        "ms": 1.03,
+        "block_and_height_reads": 134.75,
+        "geometry_color_uv_alpha_writes": 100.67
+      }
+    }
+  }
+}

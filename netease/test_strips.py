@@ -84,13 +84,17 @@ class Raster(unittest.TestCase):
                 self.assertEqual(root['anchor_to'],'top_left')
                 self.assertLessEqual(root['offset'][1]+root['size'][1],140)
                 self.assertIn('back',cols)
-            for i in range(w):
-                col=cols['col%d'%i]
-                self.assertEqual(col['offset'],[i*unit,0])
-                self.assertEqual(len(col['controls']),h)
-                for j,row in enumerate(col['controls']):
-                    cell=row['p%d@diorama_cn.cell'%j]
-                    self.assertEqual(cell['offset'],[0,j*unit])
+            viewport=cols['viewport']
+            self.assertTrue(viewport['clips_children'])
+            self.assertEqual(viewport['size'],[w*unit,h*unit])
+            track=viewport['controls'][0]['track']
+            self.assertEqual(len(track['controls']),(w//4+1)*(h//4+1))
+            for row in track['controls']:
+                tile=next(iter(row.values()))
+                self.assertEqual(tile['size'],[unit*4,unit*4])
+                for i in range(16):
+                    cell=tile['controls'][i]['p%d@diorama_cn.surface'%i]
+                    self.assertEqual(cell['offset'],[i//4*unit,i%4*unit])
                     self.assertEqual(cell['size'],[unit,unit])
 
     def test_thin_surface(self):

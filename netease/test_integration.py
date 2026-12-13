@@ -95,6 +95,9 @@ class Widget:
     def SetButtonTouchMoveCallback(self,fn): self.move=fn
     def SetButtonTouchCancelCallback(self,fn): self.cancel=fn
     def SetVisible(self,b,forceUpdate=True): self.visible=b
+    def GetVisible(self):return self.visible
+    def SetAlpha(self,a): self.alpha=a
+    def SetSpriteUV(self,p): self.uv=p
     def SetSize(self,p): self.size=p
     def SetPosition(self,p): self.pos=p
     def SetText(self,t): self.text=t
@@ -141,6 +144,7 @@ class Integration(unittest.TestCase):
     def open(self,name):
         self.screen=s=getattr(self.client,name)()
         self.widgets=controls(ui()[name])
+        s.UpdateScreen=lambda sync:None
         s.GetBaseUIControl=self.widgets.__getitem__
         s.Create()
         return s
@@ -156,14 +160,19 @@ class Integration(unittest.TestCase):
                 return
         self.fail('render timeout')
 
+    def painted(self,screen):
+        # Count covered visible cells, not the larger pool around the clip.
+        return sum(screen.frame.cell(i,j) is not None for i in range(screen.view.w)
+                   for j in range(screen.view.h))
+
     def test_navigation(self):
         hud=self.open('MapHUD')
         self.render()
-        self.assertEqual(len(hud.last),1600)
+        self.assertEqual(self.painted(hud),1600)
         self.assertEqual(self.widgets['/root/map/face1'].sprite,'textures/ui/diorama_hostile')
         self.click('open')
         self.render()
-        self.assertEqual(len(self.screen.last),3072)
+        self.assertEqual(self.painted(self.screen),3072)
         self.click('pin')
         self.widgets['/root/namebox'].text='石桥'
         self.click('rename')
@@ -190,15 +199,23 @@ class Integration(unittest.TestCase):
             def reject(*args):
                 self.fail('preview changed cell geometry')
             for path,node in self.widgets.items():
-                if '/col' in path:
-                    node.SetSize=node.SetPosition=reject
+                if '/viewport/' in path:
+                    node.SetSize=reject
+                    if '/p' in path:
+                        node.SetPosition=reject
             self.render()
             hud.view.pan(1,0)
             hud.view.track=False
             self.render()
-            for (i,j),rgb in hud.frame.buffer.items():
-                node=self.widgets['/root/map/col%d/p%d'%(i,j)]
-                self.assertEqual(node.color,tuple(c/255.0 for c in rgb))
+            self.assertEqual(self.painted(hud),hud.view.w*hud.view.h)
+            for i in range(hud.view.w):
+                for j in range(hud.view.h):
+                    x,y=hud.frame.x0+i,hud.frame.y0+j
+                    slot=(x//4)%(hud.view.w//4+1)+(y//4)%(hud.view.h//4+1)*(hud.view.w//4+1)
+                    node=self.widgets['/root/map/viewport/track/g%d/p%d'%(slot,x%4*4+y%4)]
+                    rgb,_,tex=hud.frame.cell(i,j)
+                    self.assertEqual(node.color,tuple(c/255.0 for c in rgb))
+                    self.assertEqual(getattr(node,'uv',(0,0)),(4*(tex%4),4*(tex//4)))
 
     def test_reset(self):
         hud=self.open('MapHUD')
@@ -225,16 +242,17 @@ class Integration(unittest.TestCase):
         h.Update()
         self.render()
         self.assertEqual(h.failures,0)
-        self.assertEqual(len(h.last),1600)
+        self.assertEqual(self.painted(h),1600)
 
     def test_sdk310_readout(self):
         self.sys.versions=('3.10','1.21.130')
         h=self.open('WorldMap')
         self.render()
+        self.click('layertab')
         h.overlay('me',(0,10,0),100)
         label=self.widgets['/root/map/status'].text
         self.assertIn('1.21.130',label)
-        self.assertIn('HD 0%',label)
+        self.assertIn('LIVE',label)
 
     def test_unknown_light_is_not_dark(self):
         s=Scene(World(),lights=dict(pos=[0,11,0],light=[-1]*49))
@@ -348,6 +366,6 @@ class More(unittest.TestCase):
                         ids.add(spec['modules'][0]['uuid'])
                 if filename.endswith('.png'):
                     self.assertEqual(raw[:8],b'\x89PNG\r\n\x1a\n')
-                    self.assertIn(struct.unpack('>II',raw[16:24]),[(1,1),(8,8)])
+                    self.assertIn(struct.unpack('>II',raw[16:24]),[(1,1),(8,8),(16,16),(16,64),(48,20)])
             self.assertEqual(len(ids),4)
             self.assertIn('behavior_pack/DioramaScripts/modMain.py',pack.namelist())

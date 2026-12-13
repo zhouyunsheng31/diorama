@@ -67,3 +67,40 @@ def coast():
             r=(5-i)//2
             box(x-r,x+r,71+i,71+i,z-r,z+r,'spruce_leaves' if z<0 else 'oak_leaves')
     return w
+
+
+class BirchForest:
+    """Synthetic river valley. Irregular foliage over air exercises gaps."""
+    def ground(self,x,z):
+        river=abs(x-10-8*sin(z*.135)-3*cos(z*.31))
+        return min(94+int(3*sin(x*.3)+2*cos(z*.24)),
+                   81+int(river+.9*sin(z*.62)+1.8*cos(x*.32)))
+
+    def tree(self,x,z):
+        a,b=(x+4)//8,(z+4)//8
+        seed=(a*73856093 ^ b*19349663) & 0xffff
+        cx,cz=8*a+seed%3-1,8*b+(seed//31)%3-1
+        dx,dz=abs(x-cx),abs(z-cz)
+        if seed%6==1 or max(dx,dz)>2 or (dx+dz==4 and seed%2):
+            return 0,False
+        ground=self.ground(cx,cz)
+        if ground<91:return 0,False
+        return ground+7+seed%5-max(dx,dz)//2-(dx+dz)//3, not (dx or dz)
+
+    def GetTopBlockHeight(self,p):
+        x,z=p
+        return max(self.tree(x,z)[0],self.ground(x,z),88)
+
+    def GetBlock(self,p):
+        x,y,z=p
+        base=self.ground(x,z)
+        top,trunk=self.tree(x,z)
+        name='air'
+        if y<=base:
+            name=('sand' if base<=89 else 'grass_block') if y==base else 'dirt'
+        elif y<=88:
+            name='water'
+        elif top and y<=top:
+            if y>top-3:name='birch_leaves'
+            elif trunk:name='birch_log'
+        return 'minecraft:'+name,0
