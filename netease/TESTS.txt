@@ -1,4 +1,5 @@
 test_depth (test_exact.Tests.test_depth) ... ok
+test_detail_falls_back_on_ignored_resize (test_exact.Tests.test_detail_falls_back_on_ignored_resize) ... ok
 test_gamma (test_exact.Tests.test_gamma) ... ok
 test_one_pixel_edges (test_exact.Tests.test_one_pixel_edges) ... ok
 test_overlay (test_exact.Tests.test_overlay) ... ok
@@ -6,6 +7,7 @@ test_tiles (test_exact.Tests.test_tiles) ... ok
 test_unloaded_horizon (test_exact.Tests.test_unloaded_horizon) ... ok
 test_variant (test_exact.Tests.test_variant) ... ok
 test_navigation (test_integration.Integration.test_navigation) ... ok
+test_preview_without_runtime_resize (test_integration.Integration.test_preview_without_runtime_resize) ... ok
 test_reset (test_integration.Integration.test_reset) ... ok
 test_server (test_integration.Integration.test_server) ... ok
 test_cached_frame (test_integration.Logic.test_cached_frame) ... ok
@@ -28,21 +30,28 @@ test_pack (test_map.Tests.test_pack) ... ok
 test_projection (test_map.Tests.test_projection) ... ok
 test_shadows (test_map.Tests.test_shadows) ... ok
 test_unknown (test_map.Tests.test_unknown) ... ok
-test_layout_budget (test_strips.Raster.test_layout_budget) ... ok
 test_limits (test_strips.Raster.test_limits) ... ok
 test_moving_columns (test_strips.Raster.test_moving_columns) ... ok
 test_repaint (test_strips.Raster.test_repaint) ... ok
 test_skip_air (test_strips.Raster.test_skip_air) ... ok
+test_static_preview_covers_every_pixel (test_strips.Raster.test_static_preview_covers_every_pixel) ... ok
 test_thin_surface (test_strips.Raster.test_thin_surface) ... ok
 
 ----------------------------------------------------------------------
-Ran 36 tests in 5.817s
+Ran 38 tests in 3.167s
 
 OK
+[DioramaCN] detail disabled: ValueError('detail size mismatch: (3, 3) vs (4.0, 4.0)')
 [DioramaCN] UI ready
-[DioramaCN] frame 0.512s
+[DioramaCN] frame 0.258s
 [DioramaCN] UI ready
-[DioramaCN] frame 1.136s
+[DioramaCN] frame 0.477s
 [DioramaCN] UI ready
-[DioramaCN] frame 0.646s
-[DioramaCN] frame 0.596s
+[DioramaCN] frame 0.272s
+[DioramaCN] frame 0.008s
+[DioramaCN] UI ready
+[DioramaCN] frame 0.459s
+[DioramaCN] frame 0.012s
+[DioramaCN] UI ready
+[DioramaCN] frame 0.240s
+[DioramaCN] frame 0.353s

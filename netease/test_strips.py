@@ -73,14 +73,25 @@ class Raster(unittest.TestCase):
             self.assertEqual(p.calls,3)
         self.assertEqual(ctrl[0].size,(4,16))
 
-    def test_layout_budget(self):
+    def test_static_preview_covers_every_pixel(self):
         from ui_builder import ui
         defs=ui()
-        for key,width,limit in [('WorldMap',64,16),('MapHUD',40,13)]:
+        for key,w,h,unit in [('WorldMap',64,48,4),('MapHUD',40,40,2)]:
             root=defs[key]['controls'][0]['root']
             board=next(n['map'] for n in root['controls'] if 'map' in n)
-            for i in range(width):
-                self.assertEqual(len(board['controls'][i]['col%d'%i]['controls']),limit)
+            cols={k:v for row in board['controls'] for k,v in row.items()}
+            if key=='MapHUD':
+                self.assertEqual(root['anchor_to'],'top_left')
+                self.assertLessEqual(root['offset'][1]+root['size'][1],140)
+                self.assertIn('back',cols)
+            for i in range(w):
+                col=cols['col%d'%i]
+                self.assertEqual(col['offset'],[i*unit,0])
+                self.assertEqual(len(col['controls']),h)
+                for j,row in enumerate(col['controls']):
+                    cell=row['p%d@diorama_cn.cell'%j]
+                    self.assertEqual(cell['offset'],[0,j*unit])
+                    self.assertEqual(cell['size'],[unit,unit])
 
     def test_thin_surface(self):
         # One projection cell contains two clearly separate colour samples.

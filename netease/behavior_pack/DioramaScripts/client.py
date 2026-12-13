@@ -3,7 +3,6 @@ import math
 import time
 import mod.client.extraClientApi as api
 from DioramaScripts.renderer import project
-from DioramaScripts.strips import Painter
 from DioramaScripts.detail import Detail
 from DioramaScripts.atlas import Atlas, View, SCALES, coordinate, parse_pin
 from DioramaScripts.mapping import Frame, layer_info, classify, icon_pos
@@ -98,17 +97,16 @@ class MapHUD(api.GetScreenNodeCls()):
         self.atlas = self.sys.atlas
         self.opt = self.atlas.options
         self.view = View(64,48) if self.big else View(40,40)
-        self.unit = 4 if self.big else 3
+        self.unit = 4 if self.big else 2
         self.view.zoom = 2 if self.big else self.opt['zoom']
         self.last,self.labels = {},{}
-        limit = 16 if self.big else 13
-        self.painter = Painter(lambda k:self.ctrl('/map/col%d/p%d'%divmod(k,limit)),self.view.w,
-                               self.view.h,self.unit,limit,lambda i:self.ctrl('/map/col%d'%i))
+        self.cells = {}
         self.job = self.frame = self.key = self.dim = self.pos = self.drag = None
         self.deadline = self.overlay_time = self.save_time = 0
         self.error = False
         self.detail = Detail(self)
         self.edit_counter = 0
+        self.button_state = None
         self.ctrl_ready = False
         self.overlay_error = False
         self.notice = ''
@@ -291,11 +289,24 @@ class MapHUD(api.GetScreenNodeCls()):
             print('[DioramaCN] update failed %r'%err)
 
     def paint(self,i,j,c):
-        self.last[j*self.view.w+i] = c
-        self.painter.draw(i,j,self.frame.details.get((i,j),(c,)*self.unit))
+        # Preview geometry is fixed in JSON. Never depend on runtime resizing.
+        key = j*self.view.w+i
+        if self.last.get(key)==c:
+            return
+        if key not in self.cells:
+            self.cells[key] = self.ctrl('/map/col%d/p%d'%(i,j)).asImage()
+        self.cells[key].SetSpriteColor(tuple(channel/255.0 for channel in c))
+        self.last[key] = c
 
     def step(self):
         sys = self.sys
+        if not self.big:
+            state = (not sys.full, bool(self.opt['hud']))
+            if self.button_state != state:
+                self.ctrl('/open').SetVisible(state[0])
+                for name in ('plus','minus'):
+                    self.ctrl('/'+name).SetVisible(state[0] and state[1])
+                self.button_state = state
         if not self.big and (sys.full or not self.opt['hud']):
             self.ctrl('/map').SetVisible(False)
             self.invalidate()
@@ -355,10 +366,6 @@ class MapHUD(api.GetScreenNodeCls()):
                     self.frame.buffer = old.buffer
                     self.frame.details = old.details
                 reuse = old if (not patches and self.key!=key and now<self.fresh_until) else None
-                if reuse and reuse.name==layer[0] and reuse.origin[2]==v.zoom:
-                    dx = (v.u-reuse.origin[0])/SCALES[v.zoom]
-                    if abs(dx-round(dx))<.00001:
-                        self.painter.shift(int(round(dx)))
                 self.job,self.key,self.started = self.frame.render(patches if partial else None,reuse),key,now
                 self.fresh = not partial and not reuse
         if now>=self.overlay_time:
@@ -397,8 +404,7 @@ class MapHUD(api.GetScreenNodeCls()):
                 self.detail.begin(self.frame,self.unit,now,False)
                 print('[DioramaCN] frame %.3fs'% (time.time()-self.started))
                 break
-            if not self.frame.unchanged:
-                self.paint(*pixel)
+            self.paint(*pixel)
             if pixel[1]==v.h-1 and not self.ctrl_ready:
                 self.ctrl('/map').SetVisible(True)
                 self.ctrl_ready = True
@@ -412,7 +418,9 @@ class MapHUD(api.GetScreenNodeCls()):
         zone = (s.biome.GetBiomeName(self.pos) or '?').split(':')[-1]
         xyz = '%d %d %d'%self.pos
         status = ('HD %d%%'%self.detail.progress if self.detail.task else ('HD' if self.detail.progress==100 else zone))
-        self.label('/map/status',('%s  %s  %s'%(compass,xyz,status)))
+        if not self.big:
+            status = status if status.startswith('HD') else ''
+        self.label('/map/status',('%s %s %s'%(compass,xyz,status)).strip())
         if self.big:
             layer = self.frame.name if self.frame else ''
             p = self.target()

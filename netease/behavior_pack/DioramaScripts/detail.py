@@ -184,6 +184,14 @@ class Detail(object):
                 yield
             for node in nodes[len(runs):]:
                 node.SetVisible(False)
+            # A client can accept SetSize yet retain the template dimensions.
+            # Check a sample before exposing each completed tile.
+            if runs and hasattr(nodes[0],'GetSize'):
+                for idx in {0,len(runs)//2,len(runs)-1}:
+                    actual=nodes[idx].GetSize()
+                    expected=tuple(a*ratio for a in runs[idx][2:4])
+                    if not actual or any(abs(a-b)>.01 for a,b in zip(actual,expected)):
+                        raise ValueError('detail size mismatch: %r vs %r'%(actual,expected))
             group.SetVisible(True)
             if not index:
                 for old,_ in self.pool[1:]:

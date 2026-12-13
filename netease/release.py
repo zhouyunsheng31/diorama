@@ -8,7 +8,7 @@ def tests(root):
 
 if __name__=='__main__':
     (ROOT/'TESTS.txt').write_bytes(tests(ROOT))
-    src=ROOT.parent/'DioramaCN-source-0.4.0.zip'
+    src=ROOT.parent/'DioramaCN-source-0.4.1.zip'
     files=list(ROOT.glob('*.py'))+list((ROOT/'behavior_pack/DioramaScripts').glob('*.py'))
     files+=list(ROOT.glob('CN02base*.png'))+list(ROOT.glob('CN03*.png'))+[ROOT/'metrics.json',ROOT/'README.md',ROOT/'TESTS.txt']
     files+=list((ROOT/'oracle').glob('*.py'))+list((ROOT/'oracle').glob('*.java'))

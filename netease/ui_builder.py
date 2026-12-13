@@ -30,10 +30,10 @@ def button(text,x,y,w,h):
 
 
 def screen(big):
-    w,h,s = (64,48,4) if big else (40,40,3)
+    w,h,s = (64,48,4) if big else (40,40,2)
     cells = [{'col%d'%i:node('panel',(s,h*s),(i*s,0),controls=[
-        {'p%d@diorama_cn.cell'%j:dict(offset=[-8192,-8192],size=[s,s])}
-        for j in range(16 if big else 13)])} for i in range(w)]
+        {'p%d@diorama_cn.cell'%j:dict(offset=[0,j*s],size=[s,s],color=[.075,.13,.17])}
+        for j in range(h)])} for i in range(w)]
     cells.append({'detail':node('panel',(w*s,h*s),layer=2,visible=False)})
     cells += [{'m%d'%i:label('',16,10,visible=False)} for i in range(32)]
     cells += [{'face%d'%i:node('image',(8,8),texture='textures/ui/diorama_passive',
@@ -43,6 +43,15 @@ def screen(big):
         cells.extend([{'cross':label('+',10,10,123,91)}, {'drag':button('',0,0,256,192)}])
     board = node('panel',(w*s,h*s+12),(4,4),controls=cells)
     children = [{'map':board}]
+    if not big:
+        board['controls'].insert(0,{'back':node('image',(84,96),(-2,-2),
+                                  texture=TEX,color=[.035,.075,.10])})
+        for item in cells:
+            for name,child in item.items():
+                if name.startswith('col'):
+                    child['layer']=1
+                if name=='status':
+                    child['font_scale_factor']=.7
     if big:
         for i,(key,name) in enumerate(BUTTONS):
             children.append({key:button(name,264+40*(i%2),4+14*(i//2),38,13)})
@@ -55,10 +64,10 @@ def screen(big):
         children.insert(0,{'bg':node('image',(346,222),texture=TEX,color=[.035,.075,.10])})
         root = dict(type='panel',size=[346,222],controls=children)
     else:
-        children.extend([{'plus':button('+',4,138,24,14)},{'minus':button('-',30,138,24,14)}])
-        children.append({'open':button('地图',84,138,40,14)})
-        root = dict(type='panel',size=[128,154],anchor_from='top_right',anchor_to='top_right',
-                    offset=[-5,4],controls=children)
+        children.extend([{'plus':button('+',2,99,22,16)},{'minus':button('-',26,99,22,16)}])
+        children.append({'open':button('地图',50,99,36,16)})
+        root = dict(type='panel',size=[88,117],anchor_from='top_left',anchor_to='top_left',
+                    offset=[4,14],controls=children)
     return dict(type='screen',controls=[{'root':root}],is_modal=big,
                 render_only_when_topmost=False,should_steal_mouse=big)
 

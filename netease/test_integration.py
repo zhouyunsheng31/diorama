@@ -184,6 +184,22 @@ class Integration(unittest.TestCase):
         self.click('close')
         self.assertIsNone(self.sys.full)
 
+    def test_preview_without_runtime_resize(self):
+        for name in ('MapHUD','WorldMap'):
+            hud=self.open(name)
+            def reject(*args):
+                self.fail('preview changed cell geometry')
+            for path,node in self.widgets.items():
+                if '/col' in path:
+                    node.SetSize=node.SetPosition=reject
+            self.render()
+            hud.view.pan(1,0)
+            hud.view.track=False
+            self.render()
+            for (i,j),rgb in hud.frame.buffer.items():
+                node=self.widgets['/root/map/col%d/p%d'%(i,j)]
+                self.assertEqual(node.color,tuple(c/255.0 for c in rgb))
+
     def test_reset(self):
         hud=self.open('MapHUD')
         self.render()

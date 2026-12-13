@@ -89,7 +89,7 @@ class Tests(unittest.TestCase):
         with zipfile.ZipFile(ROOT/NAME) as z:
             self.assertIsNone(z.testzip())
             ui=json.loads(z.read('resource_pack/ui/diorama_cn.json'))
-            self.assertEqual(len(ui['MapHUD']['controls'][0]['root']['controls'][0]['map']['controls']),106)
+            self.assertEqual(len(ui['MapHUD']['controls'][0]['root']['controls'][0]['map']['controls']),107)
             for path in z.namelist():
                 if path.endswith('.py'):
                     compile(z.read(path),path,'exec')

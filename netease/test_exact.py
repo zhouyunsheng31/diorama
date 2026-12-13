@@ -52,3 +52,18 @@ class Tests(unittest.TestCase):
         d.reset(True)
         self.assertFalse(d.panel.visible)
         self.assertFalse(d.cache)
+
+    def test_detail_falls_back_on_ignored_resize(self):
+        from DioramaScripts.detail import Detail
+        from panel_test import Screen,Control
+        class Fixed(Control):
+            def GetSize(self):return (3,3)
+        class UI(Screen):
+            def CreateChildControl(self,*args):return Fixed()
+        f=Frame(Atlas(Memory()),World(),None,None,(0,1,0),0,View(2,2),('d0_s',None,False))
+        d=Detail(UI())
+        d.begin(f,4,10,False)
+        while d.task:
+            d.step(lambda:0)
+        self.assertTrue(d.disabled)
+        self.assertFalse(d.panel.visible)

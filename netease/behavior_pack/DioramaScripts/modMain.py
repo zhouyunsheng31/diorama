@@ -2,7 +2,7 @@ from mod.common.mod import Mod
 import mod.client.extraClientApi as api
 
 
-@Mod.Binding(name="DioramaCN", version="0.4.0")
+@Mod.Binding(name="DioramaCN", version="0.4.1")
 class DioramaMod(object):
     @Mod.InitClient()
     def start(self):
