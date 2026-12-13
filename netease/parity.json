@@ -1,0 +1,30 @@
+{
+  "coast": {
+    "rectangles": 27100,
+    "pixels": 49152,
+    "identical": 49152,
+    "max_error": 0,
+    "mae": 0.0
+  },
+  "cave": {
+    "rectangles": 1708,
+    "pixels": 3072,
+    "identical": 3072,
+    "max_error": 0,
+    "mae": 0.0
+  },
+  "glass": {
+    "rectangles": 1722,
+    "pixels": 3072,
+    "identical": 3072,
+    "max_error": 0,
+    "mae": 0.0
+  },
+  "nether": {
+    "rectangles": 397,
+    "pixels": 3072,
+    "identical": 3072,
+    "max_error": 0,
+    "mae": 0.0
+  }
+}

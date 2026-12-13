@@ -8,9 +8,14 @@ def tests(root):
 
 if __name__=='__main__':
     (ROOT/'TESTS.txt').write_bytes(tests(ROOT))
-    src=ROOT.parent/'DioramaCN-source-0.3.0.zip'
+    src=ROOT.parent/'DioramaCN-source-0.4.0.zip'
     files=list(ROOT.glob('*.py'))+list((ROOT/'behavior_pack/DioramaScripts').glob('*.py'))
     files+=list(ROOT.glob('CN02base*.png'))+list(ROOT.glob('CN03*.png'))+[ROOT/'metrics.json',ROOT/'README.md',ROOT/'TESTS.txt']
+    files+=list((ROOT/'oracle').glob('*.py'))+list((ROOT/'oracle').glob('*.java'))
+    files+=[ROOT/'parity.json']
+    files+=[p for p in ROOT.glob('v04-*.png') if 'sample' not in p.name]
+    base=ROOT.parent/'src/main/java/dev/diorama'
+    files+=[base/(k+'.java') for k in ('Projection','MapStyle','bake/TileBaker','bake/TileKey','bake/TileImage','bake/Mipmaps')]
     with zipfile.ZipFile(src,'w',zipfile.ZIP_DEFLATED) as z:
         z.write(ROOT.parent/'LICENSE','LICENSE')
         for p in files:

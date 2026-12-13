@@ -4,6 +4,7 @@ import time
 import mod.client.extraClientApi as api
 from DioramaScripts.renderer import project
 from DioramaScripts.strips import Painter
+from DioramaScripts.detail import Detail
 from DioramaScripts.atlas import Atlas, View, SCALES, coordinate, parse_pin
 from DioramaScripts.mapping import Frame, layer_info, classify, icon_pos
 
@@ -22,6 +23,7 @@ class MapClient(api.GetClientSystemCls()):
         self.full = None
         self.light = self.beacon = self.destination = None
         self.changes = []
+        self.edits = 0
         self.atlas = None
         self.events = [(api.GetEngineNamespace(),api.GetEngineSystemName(),'UiInitFinished',self.ready),
                        (NS,'MapServer','DioramaEdit',self.edit),
@@ -45,6 +47,7 @@ class MapClient(api.GetClientSystemCls()):
 
     def edit(self,args):
         self.changes = (self.changes+[args])[-16:]
+        self.edits += 1
 
     def navigate(self,pin):
         self.destination = pin
@@ -104,6 +107,8 @@ class MapHUD(api.GetScreenNodeCls()):
         self.job = self.frame = self.key = self.dim = self.pos = self.drag = None
         self.deadline = self.overlay_time = self.save_time = 0
         self.error = False
+        self.detail = Detail(self)
+        self.edit_counter = 0
         self.ctrl_ready = False
         self.overlay_error = False
         self.notice = ''
@@ -149,6 +154,7 @@ class MapHUD(api.GetScreenNodeCls()):
                 self.pan(dx,dy)
 
     def pan(self,dx,dy):
+        self.detail.reset()
         self.view.pan(dx,dy)
         self.pending = None
         self.overlay_time = 0
@@ -160,6 +166,7 @@ class MapHUD(api.GetScreenNodeCls()):
         self.drag = None
 
     def invalidate(self):
+        self.detail.reset()
         self.key = self.job = self.frame = None
         self.pending = None
         self.overlay_time = 0
@@ -257,7 +264,7 @@ class MapHUD(api.GetScreenNodeCls()):
                 self.tell(('已复制指令，请检查落点' if a=='tp' else '已复制坐标') if ok else '复制失败')
             else:
                 self.tell('未知区域')
-        elif a in ('west','east','north','south','slime','mark','paste','tp','rename'):
+        elif a in ('west','east','north','south'):
             self.pan({'west':-8,'east':8}.get(a,0),{'north':-8,'south':8}.get(a,0))
             return
         elif a in self.opt:
@@ -293,10 +300,14 @@ class MapHUD(api.GetScreenNodeCls()):
             self.ctrl('/map').SetVisible(False)
             self.invalidate()
             return
+        if self.edit_counter!=getattr(sys,'edits',0):
+            self.detail.reset(True)
+            self.edit_counter=sys.edits
         dim = sys.game.GetCurrentDimension()
         if dim!=self.dim:
             if self.dim is not None:
                 self.ctrl_ready = True
+            self.detail.reset(True)
             self.dim = dim
             self.last.clear()
             self.invalidate()
@@ -329,12 +340,14 @@ class MapHUD(api.GetScreenNodeCls()):
             changes = getattr(sys,'changes',[])
             sys.changes = []
             patches = [project(*item['pos']) for item in changes if item['dim']==dim]
-            if self.key!=key or now>=self.deadline or patches:
+            if self.key!=key or patches or (now>=self.deadline and self.detail.task is None):
                 layer = layer_info(sys.blocks,dim,pos,self.opt['mode'],v.shift)
                 lights = sys.light if sys.light and sys.light['dim']==dim else None
                 hour = (sys.clock.GetTime() or 0)%24000
                 night = max(0,min(1,(hour-12000)/1500.0,(24000-hour)/1500.0))
                 old = self.frame
+                if self.key!=key or patches:
+                    self.detail.reset(bool(patches))
                 self.frame = Frame(self.atlas,sys.blocks,sys.biome,lights,pos,dim,v,layer,night)
                 partial = patches and self.key==key and now<self.deadline and old and old.name==layer[0]
                 if partial:
@@ -357,6 +370,11 @@ class MapHUD(api.GetScreenNodeCls()):
                     print('[DioramaCN] overlay unavailable %r'%err)
                     self.overlay_error = True
         if self.job is None:
+            if self.detail.task is not None:
+                self.detail.step(time.time)
+                if not self.detail.task:
+                    self.deadline = now+4
+                return
             if self.frame and self.opt['fog'] and self.frame.unknown:
                 i = self.profile%v.w
                 if any((i,j) in self.frame.unknown for j in range(v.h)):
@@ -376,6 +394,7 @@ class MapHUD(api.GetScreenNodeCls()):
                     self.fresh_until = time.time()+(4 if self.big else 2)
                 self.deadline = self.fresh_until
                 self.ctrl('/map').SetVisible(True)
+                self.detail.begin(self.frame,self.unit,now,False)
                 print('[DioramaCN] frame %.3fs'% (time.time()-self.started))
                 break
             if not self.frame.unchanged:
@@ -392,7 +411,8 @@ class MapHUD(api.GetScreenNodeCls()):
         compass = ('S','SW','W','NW','N','NE','E','SE')[int(math.floor(rot[1]/45.0+.5))%8]
         zone = (s.biome.GetBiomeName(self.pos) or '?').split(':')[-1]
         xyz = '%d %d %d'%self.pos
-        self.label('/map/status',('%s  %s  %s'%(compass,xyz,zone)))
+        status = ('HD %d%%'%self.detail.progress if self.detail.task else ('HD' if self.detail.progress==100 else zone))
+        self.label('/map/status',('%s  %s  %s'%(compass,xyz,status)))
         if self.big:
             layer = self.frame.name if self.frame else ''
             p = self.target()

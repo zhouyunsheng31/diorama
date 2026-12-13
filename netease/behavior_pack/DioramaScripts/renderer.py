@@ -102,6 +102,22 @@ def pigment(name,side):
     return next((rgb for tag,rgb in COLORS if tag in name),(157,149,135))
 
 
+DYENAMES = ('white','orange','magenta','light_blue','yellow','lime','pink','gray',
+            'light_gray','cyan','purple','blue','brown','green','red','black')
+WOODS = ('oak','spruce','birch','jungle','acacia','dark_oak')
+
+
+def canonical(name,aux):
+    if name in ('wool','carpet','stained_glass','stained_glass_pane','stained_hardened_clay',
+                'concrete','concrete_powder'):
+        return DYENAMES[aux&15]+'_'+('terracotta' if name=='stained_hardened_clay' else name)
+    if name in ('leaves','log','leaves2','log2','planks'):
+        index = (aux&7) if name=='planks' else (aux&3)+(4 if name.endswith('2') else 0)
+        if index<len(WOODS):
+            return WOODS[index]+'_'+name.rstrip('2')
+    return name
+
+
 class Scene(object):
     def __init__(self, source, cut=None, roof=False, biome=None, lights=None,
                  quality=False, shading=True):
@@ -134,7 +150,7 @@ class Scene(object):
         p = (x, y, z)
         if p not in self.blocks:
             raw = self.source.GetBlock(p)
-            self.blocks[p] = raw[0].split(':')[-1] if raw and raw[0] else None
+            self.blocks[p] = canonical(raw[0].split(':')[-1],raw[1] or 0) if raw and raw[0] else None
         return self.blocks[p]
 
     def climate(self,x,y,z):
@@ -198,7 +214,7 @@ class Scene(object):
             return self.bands[key]
         lo = row*8
         south = int(floor((min(lo+8,getattr(self,"last_v",lo+8))+start*C)/S))
-        limit = start-112
+        limit = getattr(self,"min_y",start-112)
         for z in range(south,int(floor((lo+limit*C)/S))-1,-1):
             if (z+1)*S-lo < limit*C:
                 break
@@ -209,7 +225,7 @@ class Scene(object):
             if h is not None:
                 bound = min(h+1,int(floor(((z+1)*S-lo)/C))+1)
                 limit = max(limit,bound)
-            elif (z+1)*S-lo < (start-30)*C:
+            elif not getattr(self,"ignore_distant_unknown",False) and (z+1)*S-lo < (start-30)*C:
                 limit = max(limit,start-30)
             if limit>=start:
                 break

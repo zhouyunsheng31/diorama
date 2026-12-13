@@ -34,6 +34,7 @@ def screen(big):
     cells = [{'col%d'%i:node('panel',(s,h*s),(i*s,0),controls=[
         {'p%d@diorama_cn.cell'%j:dict(offset=[-8192,-8192],size=[s,s])}
         for j in range(16 if big else 13)])} for i in range(w)]
+    cells.append({'detail':node('panel',(w*s,h*s),layer=2,visible=False)})
     cells += [{'m%d'%i:label('',16,10,visible=False)} for i in range(32)]
     cells += [{'face%d'%i:node('image',(8,8),texture='textures/ui/diorama_passive',
                               layer=7,visible=False)} for i in range(32)]
@@ -63,6 +64,6 @@ def screen(big):
 
 
 def ui():
-    return dict(namespace='diorama_cn',cell=node('image',(3,3),texture=TEX),
+    return dict(namespace='diorama_cn',cell=node('image',(3,3),texture=TEX),tile=node('panel',(16,16)),
                 Beacon=dict(type='panel',size=[62,14],controls=[{'text':label('*',62,14)}]),
                 MapHUD=screen(False),WorldMap=screen(True))

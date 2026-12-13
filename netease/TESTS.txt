@@ -1,3 +1,10 @@
+test_depth (test_exact.Tests.test_depth) ... ok
+test_gamma (test_exact.Tests.test_gamma) ... ok
+test_one_pixel_edges (test_exact.Tests.test_one_pixel_edges) ... ok
+test_overlay (test_exact.Tests.test_overlay) ... ok
+test_tiles (test_exact.Tests.test_tiles) ... ok
+test_unloaded_horizon (test_exact.Tests.test_unloaded_horizon) ... ok
+test_variant (test_exact.Tests.test_variant) ... ok
 test_navigation (test_integration.Integration.test_navigation) ... ok
 test_reset (test_integration.Integration.test_reset) ... ok
 test_server (test_integration.Integration.test_server) ... ok
@@ -29,13 +36,13 @@ test_skip_air (test_strips.Raster.test_skip_air) ... ok
 test_thin_surface (test_strips.Raster.test_thin_surface) ... ok
 
 ----------------------------------------------------------------------
-Ran 29 tests in 2.199s
+Ran 36 tests in 5.817s
 
 OK
 [DioramaCN] UI ready
-[DioramaCN] frame 0.234s
+[DioramaCN] frame 0.512s
 [DioramaCN] UI ready
-[DioramaCN] frame 0.432s
+[DioramaCN] frame 1.136s
 [DioramaCN] UI ready
-[DioramaCN] frame 0.228s
-[DioramaCN] frame 0.326s
+[DioramaCN] frame 0.646s
+[DioramaCN] frame 0.596s
