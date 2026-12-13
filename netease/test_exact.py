@@ -67,3 +67,45 @@ class Tests(unittest.TestCase):
             d.step(lambda:0)
         self.assertTrue(d.disabled)
         self.assertFalse(d.panel.visible)
+
+    def test_sdk310_batch_layout(self):
+        from DioramaScripts.detail import Detail
+        from panel_test import Screen,Control
+        class Deferred(Control):
+            def SetSize(self,s): self.pending=s
+            def GetSize(self): return getattr(self,'current',(0,0))
+        class Engine(Screen):
+            sync_count=0
+            def CreateChildControl(self,t,k,parent,refresh):
+                assert not refresh
+                return self.controls.setdefault((parent,k),Deferred())
+            def UpdateScreen(self,sync):
+                assert sync
+                self.sync_count+=1
+                for node in self.controls.values():
+                    node.current=node.pending
+        ui=Engine()
+        d=Detail(ui)
+        f=Frame(Atlas(Memory()),World(),None,None,(0,1,0),0,View(4,4),('d0_s',None,False))
+        d.begin(f,2,10,False)
+        while d.task:
+            before=ui.sync_count
+            d.step(lambda:0)
+            self.assertLessEqual(ui.sync_count-before,1)
+        self.assertGreater(ui.sync_count,0)
+        self.assertFalse(d.disabled)
+        self.assertEqual(d.progress,100)
+
+    def test_changed_cave_light_invalidates_hd(self):
+        from DioramaScripts.detail import Detail
+        from panel_test import Screen
+        d=Detail(Screen())
+        f=lambda level:Frame(Atlas(Memory()),World(),None,dict(pos=[0,1,0],light=[level]*49),
+                             (0,1,0),0,View(2,2),('d0_c4',4,False))
+        d.begin(f(0),2,10,False)
+        list(d.task)
+        old=d.key
+        d.begin(f(15),2,11,False)
+        self.assertNotEqual(old,d.key)
+        list(d.task)
+        self.assertEqual(len(d.cache),8)

@@ -94,7 +94,7 @@ class Widget:
     def SetButtonTouchDownCallback(self,fn): self.down=fn
     def SetButtonTouchMoveCallback(self,fn): self.move=fn
     def SetButtonTouchCancelCallback(self,fn): self.cancel=fn
-    def SetVisible(self,b): self.visible=b
+    def SetVisible(self,b,forceUpdate=True): self.visible=b
     def SetSize(self,p): self.size=p
     def SetPosition(self,p): self.pos=p
     def SetText(self,t): self.text=t
@@ -211,6 +211,39 @@ class Integration(unittest.TestCase):
         self.render()
         self.assertEqual(hud.frame.name,'d1_n')
 
+    def test_retry_after_transient_failure(self):
+        h=self.open('MapHUD')
+        step=h.step
+        def fail():
+            raise RuntimeError('not loaded')
+        h.step=fail
+        h.Update()
+        self.assertGreater(h.retry_at,0)
+        self.assertFalse(h.error)
+        h.step=step
+        h.retry_at=0
+        h.Update()
+        self.render()
+        self.assertEqual(h.failures,0)
+        self.assertEqual(len(h.last),1600)
+
+    def test_sdk310_readout(self):
+        self.sys.versions=('3.10','1.21.130')
+        h=self.open('WorldMap')
+        self.render()
+        h.overlay('me',(0,10,0),100)
+        label=self.widgets['/root/map/status'].text
+        self.assertIn('1.21.130',label)
+        self.assertIn('HD 0%',label)
+
+    def test_unknown_light_is_not_dark(self):
+        s=Scene(World(),lights=dict(pos=[0,11,0],light=[-1]*49))
+        self.assertFalse(s.dark(0,10,0))
+        s.lights['light'][24]=0
+        self.assertTrue(s.dark(0,10,0))
+        s.lights['light'][24]=15
+        self.assertEqual(s.glow(0,11,0),1)
+
     def test_server(self):
         api=sys.modules['mod.server.extraServerApi']
         api.GetServerSystemCls=lambda:object
@@ -225,6 +258,9 @@ class Integration(unittest.TestCase):
         for i in range(15):server.tick({})
         server.died({'id':'me'})
         self.assertEqual(len(sent[0][2]['light']),49)
+        self.assertEqual(sent[0][2]['pos'],[0,11,0])
+        server.blocks.GetBlockLightLevel=lambda p,d:None
+        self.assertEqual(server.read_light((0,11,0),0),-1)
         self.client.MapClient.death(self.sys,sent[1][2])
         self.assertEqual(self.sys.atlas.pins,[[0,0,10,0,1]])
 

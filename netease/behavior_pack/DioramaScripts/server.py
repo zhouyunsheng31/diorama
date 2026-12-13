@@ -17,7 +17,10 @@ class MapServer(api.GetServerSystemCls()):
     def snapshot(self, player):
         pos = self.factory.CreatePos(player).GetFootPos()
         if pos:
-            return dict(dim=self.factory.CreateDimension(player).GetEntityDimensionId(),
+            dim = self.factory.CreateDimension(player).GetEntityDimensionId()
+            if dim is None or dim==-1:
+                return
+            return dict(dim=dim,
                         pos=list(coordinate(pos)))
 
     def changed(self,args):
@@ -45,9 +48,22 @@ class MapServer(api.GetServerSystemCls()):
         if not data:
             return
         x,y,z = data['pos']
-        data['light'] = [self.blocks.GetBlockLightLevel((x+i,y+1,z+j),data['dim'])
+        data['pos'][1] = y+1
+        data['light'] = [self.read_light((x+i,y+1,z+j),data['dim'])
                          for j in range(-12,13,4) for i in range(-12,13,4)]
         self.NotifyToClient(player,'DioramaLight',data)
+
+    def read_light(self,pos,dim):
+        # Samples outside loaded chunks must not become a false zero.
+        try:
+            level = self.blocks.GetBlockLightLevel(pos,dim)
+            if level is not None and 0<=level<=15:
+                return int(level)
+        except Exception as exc:
+            if not getattr(self,'light_warning',False):
+                print('[DioramaCN] light unavailable: %r'%exc)
+                self.light_warning = True
+        return -1
 
     def Destroy(self):
         for event,callback in [('DestroyBlockEvent',self.changed),('EntityPlaceBlockAfterServerEvent',self.changed),

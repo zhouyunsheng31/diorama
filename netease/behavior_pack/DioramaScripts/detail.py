@@ -8,6 +8,17 @@ from DioramaScripts.renderer import mix
 from DioramaScripts.mapping import slime_chunk
 
 EDGE=16
+NEXT_FRAME=object()
+
+
+def check_layout(node,x,y,w,h):
+    for method,expected in (('GetSize',(w,h)),('GetPosition',(x,y))):
+        read=getattr(node,method,None)
+        if read:
+            actual=read()
+            if not actual or len(actual)!=2 or any(abs(a-b)>.01 for a,b in zip(actual,expected)):
+                raise ValueError('detail %s mismatch: %r vs %r'%(method,actual,expected))
+
 
 
 def rectangles(rows):
@@ -99,7 +110,7 @@ class Detail(object):
             return
         w,h=int(v.w*scale*4),int(v.h*scale*4)
         x0,y0=int(round(v.u*4))-w//2,int(round(v.v*4))-h//2
-        key=(frame.name,x0,y0,w,h,tuple(sorted(frame.opt.items())),int(frame.night*8))
+        key=(frame.name,x0,y0,w,h,tuple(sorted(frame.opt.items())),int(frame.night*8),frame.lighting)
         if key==self.key and now-self.since<45:
             return
         self.since=now
@@ -118,7 +129,7 @@ class Detail(object):
         raster=Raster(scene)
         cells=tiles(x0,y0,w,h)
         for index,(x,y,tw,th) in enumerate(cells):
-            k=(frame.name,x,y,tw,th,base.shading)
+            k=(frame.name,x,y,tw,th,base.shading,frame.lighting)
             cached=self.cache.pop(k,None)
             if cached and now-cached[0]<45:
                 rows=cached[1]
@@ -142,7 +153,7 @@ class Detail(object):
                         continue
                     color,hit,emits,alpha=p
                     if frame.night and frame.opt['night'] and not emits:
-                        color=mix(color,(15,24,53),frame.night*(1-scene.glow(*hit))*.64)
+                        color=mix(color,(15,24,53),frame.night*(1-scene.glow(hit[0],hit[1]+1,hit[2]))*.64)
                     if frame.opt['grid'] and (hit[0]%16==0 or hit[2]%16==0):
                         color=mix(color,(246,221,138),.45)
                     if frame.opt['slime'] and frame.dim==0:
@@ -151,10 +162,8 @@ class Detail(object):
                             frame.slime[chunk]=slime_chunk(*chunk)
                         if frame.slime[chunk]:
                             color=mix(color,(117,253,117),.35)
-                    if frame.opt['danger'] and scene.lights:
-                        a,b,c=scene.lights['pos']
-                        if abs(a-hit[0])<=12 and abs(c-hit[2])<=12 and abs(b-hit[1])<=3 and not scene.glow(*hit):
-                            color=mix(color,(232,67,44),.48)
+                    if frame.opt['danger'] and scene.lights and scene.dark(*hit):
+                        color=mix(color,(232,67,44),.48)
                     if x+i==x0+w//2 and y+j==y0+h//2:
                         frame.targets[view.w//2,view.h//2]=hit
                     line.append(color+(alpha,))
@@ -166,7 +175,7 @@ class Detail(object):
                     raise ValueError('tile panel unavailable')
                 self.pool.append((group,[]))
             group,nodes=self.pool[index]
-            group.SetVisible(False)
+            group.SetVisible(False,False)
             group.SetPosition(((x-x0)*ratio,(y-y0)*ratio))
             group.SetSize((tw*ratio,th*ratio))
             for n,(i,j,rw,rh,color) in enumerate(runs):
@@ -180,26 +189,25 @@ class Detail(object):
                 node.SetSize((rw*ratio,rh*ratio))
                 node.asImage().SetSpriteColor(tuple(c/255 for c in color[:3]))
                 node.SetAlpha(color[3]/255)
-                node.SetVisible(True)
+                node.SetVisible(True,False)
                 yield
             for node in nodes[len(runs):]:
-                node.SetVisible(False)
-            # A client can accept SetSize yet retain the template dimensions.
-            # Check a sample before exposing each completed tile.
-            if runs and hasattr(nodes[0],'GetSize'):
-                for idx in {0,len(runs)//2,len(runs)-1}:
-                    actual=nodes[idx].GetSize()
-                    expected=tuple(a*ratio for a in runs[idx][2:4])
-                    if not actual or any(abs(a-b)>.01 for a,b in zip(actual,expected)):
-                        raise ValueError('detail size mismatch: %r vs %r'%(actual,expected))
-            group.SetVisible(True)
+                node.SetVisible(False,False)
             if not index:
                 for old,_ in self.pool[1:]:
-                    old.SetVisible(False)
-                self.panel.SetVisible(True)
-            self.hud.UpdateScreen(False)
+                    old.SetVisible(False,False)
+                self.panel.SetVisible(True,False)
+            group.SetVisible(True,False)
+            # ModSDK 3.10: CreateChildControl(...,False) defers layout.
+            # Commit one batch, then read geometry. At most one sync per Update.
+            self.hud.UpdateScreen(True)
+            check_layout(group,(x-x0)*ratio,(y-y0)*ratio,tw*ratio,th*ratio)
+            if runs:
+                for idx in {0,len(runs)//2,len(runs)-1}:
+                    i,j,rw,rh,_=runs[idx]
+                    check_layout(nodes[idx],i*ratio,j*ratio,rw*ratio,rh*ratio)
             self.progress=int(100*(index+1)/len(cells))
-            yield
+            yield NEXT_FRAME
 
     def step(self,clock):
         if self.task is None:
@@ -207,7 +215,8 @@ class Detail(object):
         start=clock()
         try:
             for _ in range(160):
-                next(self.task)
+                if next(self.task) is NEXT_FRAME:
+                    return
                 if clock()-start>.009:
                     return
         except StopIteration:

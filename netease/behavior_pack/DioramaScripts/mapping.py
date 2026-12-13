@@ -68,6 +68,8 @@ class Frame(object):
         self.name,cut,roof = layer
         self.night = night if cut is None and dim==0 else 0
         self.opt = atlas.options.copy()
+        self.lighting = (tuple(lights['pos']),tuple(lights['light'])) if lights and (
+            cut is not None or roof or self.opt['danger'] or (self.night and self.opt['night'])) else None
         self.scene = Scene(blocks,cut,roof,biome,lights,self.opt['quality'],self.opt['shade'])
         self.targets = {}
         self.unknown = set()
@@ -85,7 +87,7 @@ class Frame(object):
         scale = SCALES[view.zoom]
         scene.last_v = view.v+view.h*scale*.5
         shift = None
-        if previous and previous.name==self.name and previous.origin[2]==view.zoom and previous.opt==self.opt:
+        if previous and previous.name==self.name and previous.origin[2]==view.zoom and previous.opt==self.opt and previous.lighting==self.lighting and previous.night==self.night:
             dx = (view.u-previous.origin[0])/scale
             dy = (view.v-previous.origin[1])/scale
             if abs(dx-round(dx))<.00001 and abs(dy-round(dy))<.00001:
@@ -164,7 +166,7 @@ class Frame(object):
                 if hit is not None:
                     self.targets[i,j] = hit
                     if self.opt['night'] and self.night and not emission:
-                        light = scene.glow(*hit)
+                        light = scene.glow(hit[0],hit[1]+1,hit[2])
                         color = mix(color,(15,24,53),self.night*(1-light)*0.64)
                     if self.opt['slime'] and self.dim==0 and scale<=2:
                         chunk = hit[0]//16,hit[2]//16
@@ -174,10 +176,8 @@ class Frame(object):
                             color = mix(color,(117,253,117),0.35)
                     if self.opt['grid'] and scale<=2 and (hit[0]%16==0 or hit[2]%16==0):
                         color = mix(color,(246,221,138),0.45)
-                    if self.opt['danger'] and scene.lights and scale<=2:
-                        x,y,z = scene.lights['pos']
-                        if abs(hit[0]-x)<=12 and abs(hit[2]-z)<=12 and abs(hit[1]-y)<=3 and scene.glow(*hit)==0:
-                            color = mix(color,(232,67,44),0.48)
+                    if self.opt['danger'] and scene.lights and scale<=2 and scene.dark(*hit):
+                        color = mix(color,(232,67,44),0.48)
                 elif not self.opt['fog']:
                     color = (16,23,30)
                 if sub and hit and any(c!=sub[0] for c in sub):

@@ -14,6 +14,16 @@ ACTIONS = ('close','plus','minus','home','mode','up','down','pin','next','delete
 SYSTEM = None
 
 
+def version_info():
+    versions = []
+    for name in ('GetEngineVersion','GetMinecraftVersion'):
+        try:
+            versions.append(str(getattr(api,name)() or '?')[:24])
+        except Exception:
+            versions.append('?')
+    return tuple(versions)
+
+
 class MapClient(api.GetClientSystemCls()):
     def __init__(self, namespace, systemName):
         global SYSTEM
@@ -32,6 +42,8 @@ class MapClient(api.GetClientSystemCls()):
             self.ListenForEvent(ns,sys,event,self,fn)
 
     def ready(self,args):
+        self.versions = version_info()
+        print('[DioramaCN] 0.4.2 target=3.10 engine=%s minecraft=%s'%self.versions)
         self.factory = api.GetEngineCompFactory()
         level = api.GetLevelId()
         self.blocks = self.factory.CreateBlockInfo(level)
@@ -103,6 +115,9 @@ class MapHUD(api.GetScreenNodeCls()):
         self.cells = {}
         self.job = self.frame = self.key = self.dim = self.pos = self.drag = None
         self.deadline = self.overlay_time = self.save_time = 0
+        self.retry_at = 0
+        self.failures = 0
+        self.icon_state = {}
         self.error = False
         self.detail = Detail(self)
         self.edit_counter = 0
@@ -282,11 +297,25 @@ class MapHUD(api.GetScreenNodeCls()):
     def Update(self):
         if getattr(self,'error',True) or not SYSTEM:
             return
+        if time.time()<self.retry_at:
+            return
         try:
             self.step()
         except Exception as err:
-            self.error = True
-            print('[DioramaCN] update failed %r'%err)
+            self.failures += 1
+            self.retry_at = time.time()+min(8,0.5*2**min(4,self.failures-1))
+            if self.failures<=3 or self.failures%10==0:
+                print('[DioramaCN] update failed, retry %d: %r'%(self.failures,err))
+            self.last.clear()
+            self.cells.clear()
+            self.job = self.key = self.frame = None
+            self.deadline = self.fresh_until = 0
+            self.overlay_time = 0
+            try:
+                self.detail.reset(True)
+                self.label('/map/status','RETRY %d'%self.failures)
+            except Exception:
+                pass
 
     def paint(self,i,j,c):
         # Preview geometry is fixed in JSON. Never depend on runtime resizing.
@@ -303,13 +332,15 @@ class MapHUD(api.GetScreenNodeCls()):
         if not self.big:
             state = (not sys.full, bool(self.opt['hud']))
             if self.button_state != state:
+                if not all(state):
+                    self.ctrl('/map').SetVisible(False)
                 self.ctrl('/open').SetVisible(state[0])
                 for name in ('plus','minus'):
                     self.ctrl('/'+name).SetVisible(state[0] and state[1])
                 self.button_state = state
         if not self.big and (sys.full or not self.opt['hud']):
-            self.ctrl('/map').SetVisible(False)
-            self.invalidate()
+            if self.frame is not None:
+                self.invalidate()
             return
         if self.edit_counter!=getattr(sys,'edits',0):
             self.detail.reset(True)
@@ -360,7 +391,8 @@ class MapHUD(api.GetScreenNodeCls()):
                 if self.key!=key or patches:
                     self.detail.reset(bool(patches))
                 self.frame = Frame(self.atlas,sys.blocks,sys.biome,lights,pos,dim,v,layer,night)
-                partial = patches and self.key==key and now<self.deadline and old and old.name==layer[0]
+                partial = (patches and self.key==key and now<self.deadline and old and
+                           old.name==layer[0] and old.lighting==self.frame.lighting and old.night==self.frame.night)
                 if partial:
                     self.frame.targets,self.frame.unknown = old.targets,old.unknown
                     self.frame.buffer = old.buffer
@@ -397,6 +429,7 @@ class MapHUD(api.GetScreenNodeCls()):
             pixel = next(self.job,None)
             if pixel is None:
                 self.job = None
+                self.failures = 0
                 if self.fresh:
                     self.fresh_until = time.time()+(4 if self.big else 2)
                 self.deadline = self.fresh_until
@@ -415,11 +448,18 @@ class MapHUD(api.GetScreenNodeCls()):
         s,v = self.sys,self.view
         rot = s.factory.CreateRot(me).GetRot() or (0,0)
         compass = ('S','SW','W','NW','N','NE','E','SE')[int(math.floor(rot[1]/45.0+.5))%8]
-        zone = (s.biome.GetBiomeName(self.pos) or '?').split(':')[-1]
+        zone = (s.biome.GetBiomeName(self.pos) or '?').split(':')[-1] if self.big else ''
         xyz = '%d %d %d'%self.pos
         status = ('HD %d%%'%self.detail.progress if self.detail.task else ('HD' if self.detail.progress==100 else zone))
-        if not self.big:
-            status = status if status.startswith('HD') else ''
+        if self.job is not None:
+            status = '%d%%'%(100*len(self.frame.buffer)//(v.w*v.h))
+        elif self.detail.disabled:
+            status = 'SD'
+        elif self.detail.task is None and not self.detail.progress:
+            status = 'SD' if self.big else ''
+        if self.big:
+            versions = getattr(s,'versions',('?','?'))
+            status = '0.4.2 %s %s %s'%(versions[1][:12],status,zone[:15])
         self.label('/map/status',('%s %s %s'%(compass,xyz,status)).strip())
         if self.big:
             layer = self.frame.name if self.frame else ''
@@ -464,6 +504,10 @@ class MapHUD(api.GetScreenNodeCls()):
                 continue
             tag = self.ctrl('/map/m%d'%index)
             sprite = self.ctrl('/map/face%d'%index)
+            state=(face,name,color,at)
+            if self.icon_state.get(index)==state:
+                index += 1
+                continue
             sprite.SetVisible(bool(face))
             if face:
                 sprite.asImage().SetSprite('textures/ui/diorama_'+face)
@@ -472,8 +516,12 @@ class MapHUD(api.GetScreenNodeCls()):
             tag.SetPosition((at[0]*self.unit-8,at[1]*self.unit-(12 if face else 5)))
             tag.asLabel().SetText(name)
             tag.asLabel().SetTextColor(color)
+            self.icon_state[index]=state
             index += 1
-        for n in range(index,32):
+        for n in list(self.icon_state):
+            if n<index:
+                continue
+            del self.icon_state[n]
             self.ctrl('/map/m%d'%n).SetVisible(False)
             self.ctrl('/map/face%d'%n).SetVisible(False)
 

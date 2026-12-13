@@ -1,15 +1,20 @@
+test_changed_cave_light_invalidates_hd (test_exact.Tests.test_changed_cave_light_invalidates_hd) ... ok
 test_depth (test_exact.Tests.test_depth) ... ok
 test_detail_falls_back_on_ignored_resize (test_exact.Tests.test_detail_falls_back_on_ignored_resize) ... ok
 test_gamma (test_exact.Tests.test_gamma) ... ok
 test_one_pixel_edges (test_exact.Tests.test_one_pixel_edges) ... ok
 test_overlay (test_exact.Tests.test_overlay) ... ok
+test_sdk310_batch_layout (test_exact.Tests.test_sdk310_batch_layout) ... ok
 test_tiles (test_exact.Tests.test_tiles) ... ok
 test_unloaded_horizon (test_exact.Tests.test_unloaded_horizon) ... ok
 test_variant (test_exact.Tests.test_variant) ... ok
 test_navigation (test_integration.Integration.test_navigation) ... ok
 test_preview_without_runtime_resize (test_integration.Integration.test_preview_without_runtime_resize) ... ok
 test_reset (test_integration.Integration.test_reset) ... ok
+test_retry_after_transient_failure (test_integration.Integration.test_retry_after_transient_failure) ... ok
+test_sdk310_readout (test_integration.Integration.test_sdk310_readout) ... ok
 test_server (test_integration.Integration.test_server) ... ok
+test_unknown_light_is_not_dark (test_integration.Integration.test_unknown_light_is_not_dark) ... ok
 test_cached_frame (test_integration.Logic.test_cached_frame) ... ok
 test_cave (test_integration.Logic.test_cave) ... ok
 test_death (test_integration.Logic.test_death) ... ok
@@ -38,20 +43,25 @@ test_static_preview_covers_every_pixel (test_strips.Raster.test_static_preview_c
 test_thin_surface (test_strips.Raster.test_thin_surface) ... ok
 
 ----------------------------------------------------------------------
-Ran 38 tests in 3.167s
+Ran 43 tests in 3.917s
 
 OK
-[DioramaCN] detail disabled: ValueError('detail size mismatch: (3, 3) vs (4.0, 4.0)')
+[DioramaCN] detail disabled: ValueError('detail GetSize mismatch: (3, 3) vs (4.0, 4.0)')
 [DioramaCN] UI ready
-[DioramaCN] frame 0.258s
+[DioramaCN] frame 0.269s
 [DioramaCN] UI ready
-[DioramaCN] frame 0.477s
+[DioramaCN] frame 0.455s
 [DioramaCN] UI ready
-[DioramaCN] frame 0.272s
-[DioramaCN] frame 0.008s
+[DioramaCN] frame 0.254s
+[DioramaCN] frame 0.009s
 [DioramaCN] UI ready
-[DioramaCN] frame 0.459s
-[DioramaCN] frame 0.012s
+[DioramaCN] frame 0.449s
+[DioramaCN] frame 0.013s
 [DioramaCN] UI ready
-[DioramaCN] frame 0.240s
-[DioramaCN] frame 0.353s
+[DioramaCN] frame 0.235s
+[DioramaCN] frame 0.349s
+[DioramaCN] UI ready
+[DioramaCN] update failed, retry 1: RuntimeError('not loaded')
+[DioramaCN] frame 0.246s
+[DioramaCN] UI ready
+[DioramaCN] frame 0.447s

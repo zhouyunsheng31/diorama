@@ -159,15 +159,24 @@ class Scene(object):
             self.biomes[key] = (self.biome.GetBiomeName((x,y,z)) or '') if self.biome else ''
         return self.biomes[key]
 
-    def glow(self,x,y,z):
+    def light_sample(self,x,y,z):
         if not self.lights:
-            return 0
+            return None
         px,py,pz = self.lights['pos']
         i,j = int(round((x-px)/4.0))+3, int(round((z-pz)/4.0))+3
         if 0<=i<7 and 0<=j<7:
-            raw = self.lights['light'][j*7+i] or 0
-            return max(0,min(15,raw-abs(py-y)))/15.0
-        return 0
+            raw = self.lights['light'][j*7+i]
+            if raw is not None and 0<=raw<=15:
+                return max(0,raw-abs(py-y))/15.0
+        return None
+
+    def glow(self,x,y,z):
+        return self.light_sample(x,y,z) or 0.0
+
+    def dark(self,x,y,z):
+        px,py,pz = self.lights['pos']
+        return (abs(px-x)<=12 and abs(pz-z)<=12 and abs(py-y-1)<=3
+                and self.light_sample(x,y+1,z)==0)
 
     def occluded(self,x,y,z,offsets):
         heights = self.heights

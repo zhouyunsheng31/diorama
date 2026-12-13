@@ -6,6 +6,8 @@ from DioramaScripts.detail import Detail
 
 
 class Control(Widget):
+    def GetPosition(self):return self.pos
+    def GetSize(self):return self.size
     def SetAlpha(self,a):
         self.alpha=a
 
