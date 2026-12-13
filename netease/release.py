@@ -13,6 +13,7 @@ if __name__=='__main__':
     files+=list(ROOT.glob('CN02base*.png'))+list(ROOT.glob('CN03*.png'))+[ROOT/'metrics.json',ROOT/'README.md',ROOT/'TESTS.txt']
     files+=list((ROOT/'oracle').glob('*.py'))+list((ROOT/'oracle').glob('*.java'))
     files+=[ROOT/'parity.json']
+    files+=[ROOT.parent/'china-modsdk/tools/package_upload.py']
     files+=[p for p in ROOT.glob('v04-*.png') if 'sample' not in p.name]
     base=ROOT.parent/'src/main/java/dev/diorama'
     files+=[base/(k+'.java') for k in ('Projection','MapStyle','bake/TileBaker','bake/TileKey','bake/TileImage','bake/Mipmaps')]
