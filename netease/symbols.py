@@ -42,9 +42,13 @@ def terrain():
             i,j=(i+rotation)%4,(j+rotation//2)%4
         else:
             for _ in range(rotation):i,j=3-j,i
+        if y>=64:
+            mask=y//4*4+x//4-64
+            ink=(x%4==0 and mask&1) or (x%4==3 and mask&2) or (y%4==0 and mask&4) or (y%4==3 and mask&8)
+            return ((158 if ink else 255),)*3+(255,)
         v=int(masks[index][j][i])
         return (255-(9-v)*(14 if index in (2,3,4,5,12) else 23),)*3+(255,)
-    return png([[pixel(x,y) for x in range(16)] for y in range(64)])
+    return png([[pixel(x,y) for x in range(16)] for y in range(128)])
 
 
 def pointer(index):

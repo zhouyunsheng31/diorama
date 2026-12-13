@@ -3,7 +3,7 @@ import json, zipfile
 from symbols import FACES, png, symbol, terrain, pointer, relief
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent
-NAME = 'DioramaCN-0.5.0.zip'
+NAME = 'DioramaCN-0.6.0.zip'
 
 
 from ui_builder import packed_ui
@@ -16,8 +16,8 @@ def build():
             ('behavior_pack','data','21621937-b938-479b-b4e4-633e33cc9871','932ae8f0-7703-43c7-a2f2-d7d912f4cf42'),
             ('resource_pack','resources','a705aaef-8854-46aa-a53f-4aadf62cdcc9','31f5d249-1a48-49ea-b725-f4e78f12d1bd')]:
             header = dict(name='Diorama CN '+kind,description='Oblique Atlas',
-                          uuid=uid,version=[0,5,0],min_engine_version=[1,18,0])
-            module = dict(type=kind,uuid=mid,version=[0,5,0])
+                          uuid=uid,version=[0,6,0],min_engine_version=[1,18,0])
+            module = dict(type=kind,uuid=mid,version=[0,6,0])
             out.writestr(pack+'/manifest.json',json.dumps(dict(format_version=2,header=header,modules=[module])))
         out.writestr('resource_pack/ui/_ui_defs.json',json.dumps(dict(ui_defs=['ui/diorama_cn.json'])))
         out.writestr('resource_pack/ui/diorama_cn.json',json.dumps(packed_ui(),separators=(',',':')))

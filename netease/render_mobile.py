@@ -32,6 +32,11 @@ def render(run,path):
             x+=round(dx*S)
             y+=round(dy*S)
         if spec.get('clips_children'):clip=x,y,x+w,y+h
+        if key=='/root/map/detail':
+            from verify_stream import capture
+            bitmap,_=capture(run.screen,False)
+            canvas.alpha_composite(bitmap.resize((w,h),Image.Resampling.NEAREST),(x,y))
+            return
         if x+w<=clip[0] or y+h<=clip[1] or x>=clip[2] or y>=clip[3]:return
         color=tuple(round(c*255) for c in getattr(ctrl,'color',spec.get('color',(1,1,1))))
         if spec['type']=='image':
@@ -68,6 +73,7 @@ def render(run,path):
     img.save(path)
 
 if __name__=='__main__':
+    from verify_stream import finish
     build()
     game=Integration()
     game.setUp()
@@ -79,13 +85,13 @@ if __name__=='__main__':
     game.factory.CreateRot=lambda eid:NS(GetRot=lambda:(0,135))
     for name in ('MapHUD','WorldMap'):
         h=game.open(name)
-        game.render()
+        finish(h)
         h.overlay('me',(0,68,0),1)
-        render(game,ROOT/('v05-'+name+'.png'))
+        render(game,ROOT/('v06-'+name+'.png'))
         if h.big:
             game.click('layertab')
             h.overlay('me',(0,68,0),1)
-            render(game,ROOT/'v05-layers.png')
+            render(game,ROOT/'v06-layers.png')
     from village import BirchForest
     game.setUp()
     game.sys.blocks=BirchForest()
@@ -94,6 +100,6 @@ if __name__=='__main__':
     game.factory.CreatePos=lambda eid:NS(GetFootPos=lambda:(0,92,-16) if eid=='me' else (12,90,-14))
     game.factory.CreateRot=lambda eid:NS(GetRot=lambda:(0,180))
     h=game.open('WorldMap')
-    game.render()
+    finish(h)
     h.overlay('me',(0,92,-16),1)
-    render(game,ROOT/'v05-birch.png')
+    render(game,ROOT/'v06-birch.png')

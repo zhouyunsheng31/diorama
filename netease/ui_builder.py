@@ -98,7 +98,8 @@ def screen(big):
            {'keyline':rect(-1,-1,a+2,b+2,[.42,.68,.66])},
            {'ocean':rect(0,0,a,b,PANEL)},
            {'viewport':viewport(w,h,s)},
-           {'detail':node('panel',(a,b),layer=3,visible=False)}]
+           {'detail':node('panel',(a,b),layer=3,visible=False,clips_children=True,allow_clipping=True,
+                           controls=[{'track':node('panel',(a*3,b*3),enable_scissor_test=True)}])}]
     cells += [{'m%d'%i:label('',16,10,visible=False)} for i in range(32)]
     cells += [{'face%d'%i:node('image',(8,8),texture='textures/ui/diorama_passive',
                               layer=7,visible=False)} for i in range(32)]

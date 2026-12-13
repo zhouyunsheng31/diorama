@@ -8,11 +8,12 @@ def tests(root):
 
 if __name__=='__main__':
     (ROOT/'TESTS.txt').write_bytes(tests(ROOT))
-    src=ROOT.parent/'DioramaCN-source-0.5.0.zip'
+    src=ROOT.parent/'DioramaCN-source-0.6.0.zip'
     files=list(ROOT.glob('*.py'))+list((ROOT/'behavior_pack/DioramaScripts').glob('*.py'))
     files+=list(ROOT.glob('CN02base*.png'))+list(ROOT.glob('CN03*.png'))+[ROOT/'metrics.json',ROOT/'README.md',ROOT/'TESTS.txt']
     files+=list((ROOT/'oracle').glob('*.py'))+list((ROOT/'oracle').glob('*.java'))
     files+=[ROOT/'parity.json',ROOT/'live_metrics.json']+list(ROOT.glob('v05-*.png'))
+    files+=[ROOT/'stream_metrics.json']+list(ROOT.glob('v06-*.png'))
     files+=[ROOT.parent/'china-modsdk/tools/package_upload.py']
     files+=[p for p in ROOT.glob('v04-*.png') if 'sample' not in p.name]
     base=ROOT.parent/'src/main/java/dev/diorama'

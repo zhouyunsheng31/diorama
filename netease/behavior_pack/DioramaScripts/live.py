@@ -4,8 +4,10 @@ from collections import OrderedDict
 from math import floor
 from DioramaScripts.atlas import SCALES, world
 from DioramaScripts.mapping import Frame, slime_chunk
+from DioramaScripts.stream import Bank
+from DioramaScripts.accelerated import Guide
 from DioramaScripts.renderer import AIR, WATER, C, S, mix
-from DioramaScripts.fidelity import material, emission
+from DioramaScripts.fidelity import material, emission, display
 
 EDGE = 4
 MIST = (47, 68, 80)
@@ -18,6 +20,7 @@ class Terrain(object):
     """Shared by both screens. Only the visible dimension owns live samples."""
     def __init__(self):
         self.dim = None
+        self.bank=Bank()
         self.tiles = OrderedDict()
         self.reset_samples(0)
 
@@ -30,6 +33,8 @@ class Terrain(object):
         if dim!=self.dim:
             self.dim = dim
             self.tiles.clear()
+            self.bank.tiles.clear()
+            self.bank.revision+=1
             self.reset_samples(now)
         if now>=self.until or len(self.blocks)>32000 or len(self.heights)>24000:
             self.reset_samples(now)
@@ -39,12 +44,13 @@ class Terrain(object):
                 for key in [k for k,v in cache.items() if v is None]:
                     del cache[key]
         if changes:
+            self.bank.change(changes)
             self.reset_samples(now)
             for key in list(self.tiles):
                 name,zoom,tx,ty = key[:4]
                 span = SCALES[zoom]*EDGE
                 # Include screen-space contact shadows and a height margin.
-                if any(abs(x-(tx+.5)*span)<=12+span and abs(v-(ty+.5)*span)<=16+span
+                if any(abs(x-(tx+.5)*span)<=38+span and abs(v-(ty+.5)*span)<=40+span
                        for x,v in changes):
                     del self.tiles[key]
 
@@ -128,7 +134,13 @@ class LiveFrame(Frame):
         # The cave preview walks one ray. Four sub-rays and sky visibility are
         # reserved for the separate high-definition pass.
         scene.quality=False
-        self.style=tuple(self.opt[k] for k in ('quality','shade','night','grid','slime','danger','fog'))+(
+        self.guide=None
+        if self.opt['hd'] and self.opt['quality'] and self.scale<=2:
+            g=self.guide=Guide(scene.source,scene.cut,scene.roof,scene.biome,scene.lights,True,scene.shading)
+            g.heights,g.blocks,g.biomes=scene.heights,scene.blocks,scene.biomes
+            g.min_y=-64 if self.dim==0 else 0
+            g.max_y=min(320 if self.dim==0 else 256,max(122,self.pos[1]+48))
+        self.style=tuple(self.opt[k] for k in ('hd','quality','shade','night','grid','slime','danger','fog'))+(
             int(self.night*12) if self.opt['night'] else 0,)
 
     def cell(self,i,j):
@@ -261,7 +273,11 @@ class LiveFrame(Frame):
             if h is not None:
                 name=self.scene.block(x,h,z)
                 if name and name not in AIR:
-                    rgb=ground_color(name,False,'')[0]
+                    if self.guide:
+                        r,g,b=self.guide.albedo(name,x,h,z,False)
+                        rgb=display((r*.92,g*.88,b*.86))
+                    else:
+                        rgb=ground_color(name,False,'')[0]
                     return mix(rgb,(22,39,64),self.night*.6) if self.opt['night'] else rgb
         cached=self.atlas.read(self.name,u,v,self.scale)
         return cached[0] if cached else MIST
@@ -274,7 +290,10 @@ class LiveFrame(Frame):
         tex=PLAIN
         emits=False
         if s<=2 and abs(u-self.pos[0])<=72 and abs((v+self.pos[1]*C)/S-self.pos[2])<=72:
-            if self.surface:
+            if self.guide:
+                sample=self.guide.guide(u,v,s)
+                if sample:rgb,hit,emits,tex=sample
+            elif self.surface:
                 key=x,gy//32
                 if key not in self.strips:
                     self.strips[key]=self.surface_column(x,(gy//32)*32)

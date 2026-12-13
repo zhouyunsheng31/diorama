@@ -5,7 +5,7 @@ from DioramaScripts.renderer import S, C, project
 
 LEVELS = (1, 4, 16, 64, 256)
 SCALES = (0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256)
-DEFAULT = dict(hd=0,quality=1, slime=0, radar=1, mode=0, grid=0, night=1, zoom=2, hud=1,
+DEFAULT = dict(hd=1,quality=1, slime=0, radar=1, mode=0, grid=0, night=0, zoom=2, hud=1,
                pins=1, fog=1, shade=1, danger=0)
 
 
@@ -40,6 +40,11 @@ class Atlas(object):
                 limit = len(SCALES)-1 if k == 'zoom' else (2 if k == 'mode' else 1)
                 if isinstance(val, int) and 0 <= val <= limit:
                     self.options[k] = val
+        # In 0.5 the opt-in was full-screen only, and the default 'off'
+        # was saved by any interaction. Migrate once to the new dual view.
+        if raw.get('stream')!=1:
+            self.options['quality']=self.options['hd']=self.options['shade']=1
+            self.options['night']=0
         for pin in raw.get('pins', []) or []:
             if isinstance(pin, list) and len(pin)==5 and all(isinstance(n,int) for n in pin):
                 self.pins.append(pin)
@@ -67,7 +72,7 @@ class Atlas(object):
         return False
 
     def state(self):
-        return self.save('diorama3_state', dict(options=self.options, pins=self.pins, names=self.names))
+        return self.save('diorama3_state', dict(options=self.options, pins=self.pins, names=self.names, stream=1))
 
     def pin_key(self,pin):
         return '_'.join(number(n) for n in pin)

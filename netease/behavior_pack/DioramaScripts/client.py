@@ -3,7 +3,7 @@ import math
 import time
 import mod.client.extraClientApi as api
 from DioramaScripts.renderer import project
-from DioramaScripts.detail import Detail
+from DioramaScripts.stream import Stream
 from DioramaScripts.atlas import Atlas, View, SCALES, coordinate, parse_pin
 from DioramaScripts.live import Board, Terrain, LiveFrame
 from DioramaScripts.mapping import layer_info, classify, icon_pos
@@ -49,7 +49,7 @@ class MapClient(api.GetClientSystemCls()):
 
     def ready(self,args):
         self.versions = version_info()
-        print('[DioramaCN] 0.5.0 target=3.10 engine=%s minecraft=%s'%self.versions)
+        print('[DioramaCN] 0.6.0 target=3.10 engine=%s minecraft=%s'%self.versions)
         self.factory = api.GetEngineCompFactory()
         level = api.GetLevelId()
         self.blocks = self.factory.CreateBlockInfo(level)
@@ -125,11 +125,13 @@ class MapHUD(api.GetScreenNodeCls()):
         self.arrow = None
         self.uv = True
         self.health_check = 0
+        self.load_started = None
+        self.first_paint = None
+        self.first_complete = None
         self.board = Board(self)
         if not hasattr(self.sys,'terrain'):
             self.sys.terrain = Terrain()
         self.terrain = self.sys.terrain
-        self.still = 0
         self.map_visible = None
         self.job = self.frame = self.key = self.dim = self.pos = self.drag = None
         self.deadline = self.overlay_time = self.save_time = 0
@@ -138,7 +140,7 @@ class MapHUD(api.GetScreenNodeCls()):
         self.icon_state = {}
         self.icon_nodes = {}
         self.error = False
-        self.detail = Detail(self)
+        self.detail = Stream(self)
         self.edit_counter = 0
         self.button_state = None
         self.overlay_error = False
@@ -230,7 +232,6 @@ class MapHUD(api.GetScreenNodeCls()):
                 self.pan(dx,dy)
 
     def pan(self,dx,dy):
-        self.detail.reset()
         self.view.pan(dx,dy)
         self.pending = None
         self.overlay_time = 0
@@ -242,7 +243,6 @@ class MapHUD(api.GetScreenNodeCls()):
         self.drag = None
 
     def invalidate(self):
-        self.detail.reset()
         self.key = self.job = self.frame = None
         self.pending = None
         self.overlay_time = 0
@@ -355,7 +355,9 @@ class MapHUD(api.GetScreenNodeCls()):
             if a=='hd' and self.opt[a]:
                 self.opt['quality']=1
                 self.detail.disabled=False
-                self.tell('静止后绘制原画' if v.zoom<=2 else '放大至 1:1 后绘制原画')
+                small=getattr(self.sys,'hud',None)
+                if small:small.detail.disabled=False
+                self.tell('双图原画已启用' if v.zoom<=3 else '放大到实时范围开启原画')
             if a=='quality' and not self.opt[a]:
                 self.opt['hd']=0
             if self.big:
@@ -380,6 +382,15 @@ class MapHUD(api.GetScreenNodeCls()):
                     hud.invalidate()
                     hud.visibility()
             self.atlas.flush(8)
+        # Native widgets can retain the script screen through callbacks.
+        # Drop per-screen references, keeping only the shared terrain bank.
+        if hasattr(self,'detail'):
+            self.detail.dispose()
+            self.board.slots.clear()
+            self.board.hud=None
+            self.icon_nodes.clear()
+            self.job=self.frame=None
+            self.error=True
 
     def Update(self):
         if getattr(self,'error',True) or not SYSTEM:
@@ -423,6 +434,7 @@ class MapHUD(api.GetScreenNodeCls()):
         if not foot:
             return
         now=time.time()
+        if self.load_started is None:self.load_started=now
         pos=self.pos=coordinate(foot)
         v=self.view
         scale=SCALES[v.zoom]
@@ -434,7 +446,7 @@ class MapHUD(api.GetScreenNodeCls()):
         key=(dim,v.u,v.v,v.zoom,v.shift,self.opt['mode'])
         moved=key!=self.key
         edited=self.edit_counter!=getattr(sys,'edits',0)
-        if moved or edited or (self.job is None and not self.detail.task and now>=self.deadline):
+        if moved or edited or (self.job is None and now>=self.deadline):
             changes=getattr(sys,'changes',[])
             patches=[project(*item['pos']) for item in changes if item['dim']==dim]
             sys.changes=[]
@@ -444,12 +456,10 @@ class MapHUD(api.GetScreenNodeCls()):
             lights=sys.light if sys.light and sys.light['dim']==dim else None
             hour=(sys.clock.GetTime() or 0)%24000
             night=max(0,min(1,(hour-12000)/1500.0,(24000-hour)/1500.0))
-            if moved or edited or not self.frame or self.frame.name!=layer[0]:
-                self.still=now
-                self.detail.reset(edited)
             self.frame=LiveFrame(self.terrain,now,self.atlas,sys.blocks,sys.biome,lights,pos,dim,v,layer,night)
             self.key=key
             self.job=self.board.start(self.frame)
+            self.detail.begin(self.frame,self.unit)
             self.deadline=now+1.2
         if moved or now>=self.overlay_time:
             self.overlay_time=now+.12
@@ -471,16 +481,28 @@ class MapHUD(api.GetScreenNodeCls()):
                     self.deadline=time.time()+1.2
                     self.overlay_time=0
                     break
-                if time.time()-now>=.005 and (self.frame.drawn!=before or self.frame.drawn==self.frame.total):
+                if time.time()-now>=.014 and (self.frame.drawn!=before or self.frame.drawn==self.frame.total):
                     break
-        if self.job is None and self.big and self.opt['hd'] and scale<=1 and now-self.still>.55:
+        if self.detail.task is not None:
+            # Let the base map move first. Retain in-flight original samples
+            # even when the player changes blocks on every update.
+            # Spend most of one 30 Hz update on catching up. Once the map
+            # is filled, only the moving edge needs the shorter budget.
+            catchup=self.detail.progress<90
+            end=now+(.031 if catchup else (.024 if self.big else .020))
+            # Even if the guide is over budget, take one bounded slice.
+            self.detail.step(time.time,end)
             if self.detail.task is None:
-                self.detail.begin(self.frame,self.unit,now,False)
-            if self.detail.task is not None:
-                self.detail.step(time.time)
-                if self.detail.task is None:
-                    self.deadline=time.time()+2
-        if now>=self.save_time and time.time()-now<.005:
+                self.overlay_time=0
+                self.deadline=time.time()+1.2
+        if self.first_paint is None and self.detail.visible:
+            self.first_paint=time.time()-self.load_started
+        if (self.first_complete is None and self.detail.progress==100 and
+                self.first_paint is not None and not self.detail.unknown):
+            self.first_complete=time.time()-self.load_started
+            print('[DioramaCN] %s firstHD=%.3fs fullHD=%.3fs fold=%d'%(
+                'WorldMap' if self.big else 'MapHUD',self.first_paint,self.first_complete,self.detail.fold))
+        if now>=self.save_time and (time.time()-now<.005 or now-self.save_time>1):
             self.atlas.flush(1)
             self.save_time=now+.25
 
@@ -503,10 +525,10 @@ class MapHUD(api.GetScreenNodeCls()):
         xyz = '%d %d %d'%self.pos
         status=''
         if self.big:
-            if self.detail.task is not None:
+            if self.detail.task is not None and self.detail.progress<100:
                 status='HD %d/100'%self.detail.progress
             elif self.detail.progress==100:
-                status='HD'
+                status='HD' if not self.detail.unknown else '部分加载'
             elif self.detail.disabled:
                 status='SD'
             elif self.job is not None and self.frame.drawn==self.frame.total:
@@ -517,7 +539,9 @@ class MapHUD(api.GetScreenNodeCls()):
                 status='LIVE'
             ver=getattr(s,'versions',('?','?'))[1][:12]
             if self.page==2:
-                status='0.5.0   BE %s   %s'%(ver,status)
+                if self.detail.integral and self.detail.fold>1:status+=' /2'
+                if self.first_complete is not None:status+=' %.1fs'%self.first_complete
+                status='0.6.0   BE %s   %s'%(ver,status)
             else:
                 zone={'plains':'平原','birch_forest':'白桦林','forest':'森林','river':'河流',
                       'deep_ocean':'深海','ocean':'海洋','taiga':'针叶林','desert':'沙漠',

@@ -1,0 +1,79 @@
+"""Check the live original-resolution path without a Java runtime or Pillow."""
+import unittest
+from random import Random
+from unittest.mock import patch
+from verify_stream import setup, finish
+from test_integration import Widget, Atlas, Memory
+from test_map import river
+from village import coast, BirchForest
+from DioramaScripts.fidelity import FineScene
+from DioramaScripts.accelerated import Accelerated
+from DioramaScripts.renderer import project
+
+
+class Streaming(unittest.TestCase):
+    def test_acceleration_matches_individual_rays(self):
+        rand=Random(23)
+        for scene,height in [(river(),6),(coast(),65),(BirchForest(),99)]:
+            a,b=FineScene(scene),Accelerated(scene)
+            for _ in range(160):
+                u=rand.randrange(-110,110)*.25
+                v=(rand.randrange(-94,94)+round(project(0,height,0)[1]*4))*.25
+                old,new=a.pixel(u,v),b.pixel(u,v)
+                self.assertEqual(old[0],new[0])
+                self.assertEqual(old[2:],new[2:])
+                self.assertAlmostEqual(old[1],new[1],8)
+
+    def test_migrate_once(self):
+        storage=Memory()
+        storage.SetConfigData('diorama3_state',dict(options=dict(hd=0,night=1),pins=[[0,1,2,3,0]]),False)
+        a=Atlas(storage)
+        self.assertEqual((a.options['hd'],a.options['night']),(1,0))
+        a.options['hd']=0
+        a.state()
+        self.assertEqual(Atlas(storage).options['hd'],0)
+        self.assertEqual(Atlas(storage).pins,[[0,1,2,3,0]])
+
+    def test_retain_rebase_turn_and_teleport(self):
+        g,h,pos=setup('village')
+        h.view.zoom=0
+        finish(h)
+        d=h.detail
+        for x in (-1,-2,-3,-5,-8,-12,-11,19,18):
+            old=dict(d.active)
+            old_plane=h.frame.name
+            pos[0]=x
+            finish(h)
+            for key in old.keys() & d.requested:
+                if old_plane==h.frame.name:
+                    self.assertIs(old[key],d.active[key])
+                else:
+                    self.assertEqual(d.retained,0)
+            for key in d.requested:
+                layer=d.active[key]
+                self.assertTrue(layer.group.visible and layer.record[2])
+                actual=tuple(a+b for a,b in zip(d.track.pos,layer.group.pos))
+                self.assertEqual(actual,tuple((a-b)*d.ratio for a,b in zip(key,d.origin)))
+        g.click('minus')
+        finish(h)
+        self.assertTrue(d.visible)
+
+    def test_fractional_ui_rounding(self):
+        g,h,pos=setup('village')
+        with patch.object(Widget,'GetSize',lambda n:tuple(round(x) for x in n.size)):
+            finish(h)
+            self.assertTrue(h.detail.integral)
+            self.assertEqual(h.detail.fold,2)
+            self.assertTrue(h.detail.visible and not h.detail.disabled)
+
+    def test_no_child_support_keeps_guide(self):
+        g,h,pos=setup('village')
+        h.view.zoom=0
+        h.CreateChildControl=lambda *args:None
+        g.render()
+        for _ in range(40):
+            if h.detail.disabled:break
+            h.step()
+        self.assertTrue(h.detail.disabled)
+        self.assertTrue(h.ctrl('/map').visible)
+        self.assertIsNotNone(h.frame.cell(20,20)[1])

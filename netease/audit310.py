@@ -15,7 +15,7 @@ def audit(root):
                 index.setdefault(name.strip(),[]).append(body)
     src=Path(__file__).parent/'behavior_pack'/'DioramaScripts'
     calls=set()
-    for mod in ('client','server','live','atlas','detail','mapping','renderer','modMain'):
+    for mod in ('client','server','live','accelerated','stream','atlas','detail','mapping','renderer','modMain'):
         tree=ast.parse((src/(mod+'.py')).read_text(encoding='utf8'))
         for n in ast.walk(tree):
             if not isinstance(n,ast.Call) or not isinstance(n.func,ast.Attribute):

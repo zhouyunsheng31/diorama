@@ -143,7 +143,9 @@ class Mobile(unittest.TestCase):
         t=self.t
         h=t.open('MapHUD')
         ticker=count()
-        with patch.object(t.client.time,'time',side_effect=lambda:1000+next(ticker)*.006):
+        # A single yield must exceed the 14 ms preview budget, including
+        # the very last tile. Otherwise a UV write may share that update.
+        with patch.object(t.client.time,'time',side_effect=lambda:1000+next(ticker)*.016):
             h.step()
             for _ in range(240):
                 if h.frame.drawn==h.frame.total:break
@@ -164,30 +166,36 @@ class Mobile(unittest.TestCase):
         self.assertFalse(h.uv)
         self.verify_view(h)
 
-    def test_manual_detail_only_on_stationary_large_view(self):
+    def test_stream_default_in_both_views(self):
         t=self.t
         h=t.open('MapHUD')
         t.render()
-        self.assertEqual(h.opt['hd'],0)
+        self.assertEqual(h.opt['hd'],1)
+        for _ in range(32):
+            if h.detail.active:break
+            h.step()
+        self.assertTrue(h.detail.active)
+        bank=h.detail.bank
         t.click('open')
         t.render()
         b=t.screen
-        b.still=0
-        b.step()
-        self.assertIsNone(b.detail.task)
-        t.click('hd')
-        t.render()
-        b.still=0
-        b.step()
-        self.assertIsNotNone(b.detail.task)
+        self.assertIs(b.detail.bank,bank)
+        for _ in range(32):
+            if b.detail.progress:break
+            b.step()
+        self.assertGreater(b.detail.progress,0)
         self.pos[0]+=1
         b.step()
-        self.assertIsNone(b.detail.task)
+        self.assertIsNotNone(b.detail.task)
+        self.assertFalse(b.detail.disabled)
+        t.click('hd')
+        t.render()
+        self.assertEqual(b.opt['hd'],0)
+        self.assertFalse(b.detail.panel.visible)
         t.click('close')
         h.step()
-        h.still=0
-        h.step()
         self.assertIsNone(h.detail.task)
+        self.assertFalse(h.detail.panel.visible)
 
     def test_edit_invalidates_shared_terrain(self):
         t=self.t
@@ -200,8 +208,9 @@ class Mobile(unittest.TestCase):
         w.put(x,y,z,'lava')
         t.client.MapClient.edit(t.sys,dict(dim=0,pos=[x,y,z]))
         t.render()
-        self.assertEqual(h.frame.cell(20,20)[0],(255,121,20))
-        self.assertGreater(h.frame.reused,0)
+        self.assertNotEqual(h.frame.cell(20,20)[0],before[0])
+        self.assertIsNotNone(h.frame.cell(20,20)[1])
+        self.assertEqual(h.terrain.bank.revision,2)
         self.verify_view(h)
 
     def test_follow_on_foot_under_the_canopy(self):

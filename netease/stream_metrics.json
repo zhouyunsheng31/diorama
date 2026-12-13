@@ -1,0 +1,134 @@
+{
+  "host": "Offline Python with simulated 3.10 UI, no game or frame pacing in stationary timings",
+  "walk": "180 updates, +1 X every 5 updates, loaded terrain, 30 nominal updates/s",
+  "inputs": "Same block data and material table as the isolated Java baking methods",
+  "village": {
+    "mini": {
+      "ms": 1455.9,
+      "first_hd_ms": 62.7,
+      "base_ms": 281.1,
+      "updates": 49,
+      "controls": 14678,
+      "pixels": 25600,
+      "origin": [
+        -80,
+        -256
+      ],
+      "running": {
+        "mean_pct": 99.958,
+        "minimum_pct": 97.5,
+        "first_full_update": 1,
+        "last_pct": 100.0,
+        "visible_end_pixels": 25600,
+        "mean_step_ms": 5.97,
+        "max_step_ms": 35.93
+      },
+      "different_pixels_at_x0": 0,
+      "different_pixels_at_x36": 0
+    },
+    "world": {
+      "ms": 2486.9,
+      "first_hd_ms": 62.7,
+      "base_ms": 547.2,
+      "updates": 79,
+      "controls": 27100,
+      "pixels": 49152,
+      "origin": [
+        -128,
+        -272
+      ],
+      "running": {
+        "mean_pct": 99.979,
+        "minimum_pct": 98.568,
+        "first_full_update": 1,
+        "last_pct": 100.0,
+        "visible_end_pixels": 49152,
+        "mean_step_ms": 6.25,
+        "max_step_ms": 49.35
+      },
+      "different_pixels_at_x0": 0,
+      "different_pixels_at_x36": 0
+    },
+    "open_after_hud": {
+      "ms": 1289.3,
+      "first_hd_ms": 45.3,
+      "base_ms": 347.2,
+      "updates": 40
+    },
+    "return_to_hud": {
+      "ms": 4.0,
+      "first_hd_ms": 4.0,
+      "base_ms": 4.0,
+      "updates": 1
+    }
+  },
+  "birch": {
+    "mini": {
+      "ms": 2123.4,
+      "first_hd_ms": 93.6,
+      "base_ms": 444.2,
+      "updates": 68,
+      "controls": 21380,
+      "pixels": 25600,
+      "origin": [
+        -80,
+        -364
+      ],
+      "running": {
+        "mean_pct": 99.942,
+        "minimum_pct": 97.5,
+        "first_full_update": 1,
+        "last_pct": 100.0,
+        "visible_end_pixels": 25600,
+        "mean_step_ms": 8.87,
+        "max_step_ms": 74.82
+      },
+      "different_pixels_at_x0": 0,
+      "different_pixels_at_x36": 0
+    },
+    "cold_running": {
+      "mean_pct": 80.642,
+      "minimum_pct": 0.0,
+      "first_full_update": 72,
+      "last_pct": 100.0,
+      "visible_end_pixels": 25600,
+      "mean_step_ms": 18.02,
+      "max_step_ms": 139.75
+    },
+    "world": {
+      "ms": 3658.8,
+      "first_hd_ms": 94.4,
+      "base_ms": 836.7,
+      "updates": 110,
+      "controls": 38889,
+      "pixels": 49152,
+      "origin": [
+        -128,
+        -380
+      ],
+      "running": {
+        "mean_pct": 99.958,
+        "minimum_pct": 98.438,
+        "first_full_update": 1,
+        "last_pct": 100.0,
+        "visible_end_pixels": 49152,
+        "mean_step_ms": 11.41,
+        "max_step_ms": 115.47
+      },
+      "different_pixels_at_x0": 0,
+      "different_pixels_at_x36": 0
+    },
+    "open_after_hud": {
+      "ms": 1880.3,
+      "first_hd_ms": 31.5,
+      "base_ms": 505.3,
+      "updates": 55
+    },
+    "return_to_hud": {
+      "ms": 0.8,
+      "first_hd_ms": 0.8,
+      "base_ms": 0.8,
+      "updates": 1
+    }
+  }
+}

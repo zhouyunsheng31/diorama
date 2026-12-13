@@ -2,7 +2,8 @@
 from __future__ import division
 from math import floor
 from collections import OrderedDict
-from DioramaScripts.fidelity import FineScene,outline
+from DioramaScripts.fidelity import outline
+from DioramaScripts.accelerated import Accelerated as FineScene
 from DioramaScripts.atlas import SCALES
 from DioramaScripts.renderer import mix
 from DioramaScripts.mapping import slime_chunk

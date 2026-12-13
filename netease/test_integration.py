@@ -98,6 +98,8 @@ class Widget:
     def GetVisible(self):return self.visible
     def SetAlpha(self,a): self.alpha=a
     def SetSpriteUV(self,p): self.uv=p
+    def GetSize(self):return self.size
+    def GetPosition(self):return self.pos
     def SetSize(self,p): self.size=p
     def SetPosition(self,p): self.pos=p
     def SetText(self,t): self.text=t
@@ -145,6 +147,14 @@ class Integration(unittest.TestCase):
         self.screen=s=getattr(self.client,name)()
         self.widgets=controls(ui()[name])
         s.UpdateScreen=lambda sync:None
+        children={}
+        def create(template,key,parent,refresh):
+            k=parent,key
+            if k not in children:
+                children[k]=Widget()
+                children[k].alpha=1
+            return children[k]
+        s.CreateChildControl=create
         s.GetBaseUIControl=self.widgets.__getitem__
         s.Create()
         return s
@@ -252,7 +262,8 @@ class Integration(unittest.TestCase):
         h.overlay('me',(0,10,0),100)
         label=self.widgets['/root/map/status'].text
         self.assertIn('1.21.130',label)
-        self.assertIn('LIVE',label)
+        self.assertIn('HD',label)
+        self.assertIn('0.6.0',label)
 
     def test_unknown_light_is_not_dark(self):
         s=Scene(World(),lights=dict(pos=[0,11,0],light=[-1]*49))
@@ -343,6 +354,7 @@ class More(unittest.TestCase):
 
     def test_night(self):
         a=Atlas(Memory())
+        a.options['night']=1
         v=View(3,3)
         v.follow((0,1,0))
         def image(n):
@@ -366,6 +378,6 @@ class More(unittest.TestCase):
                         ids.add(spec['modules'][0]['uuid'])
                 if filename.endswith('.png'):
                     self.assertEqual(raw[:8],b'\x89PNG\r\n\x1a\n')
-                    self.assertIn(struct.unpack('>II',raw[16:24]),[(1,1),(8,8),(16,16),(16,64),(48,20)])
+                    self.assertIn(struct.unpack('>II',raw[16:24]),[(1,1),(8,8),(16,16),(16,128),(48,20)])
             self.assertEqual(len(ids),4)
             self.assertIn('behavior_pack/DioramaScripts/modMain.py',pack.namelist())
