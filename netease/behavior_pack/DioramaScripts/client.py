@@ -459,7 +459,7 @@ class MapHUD(api.GetScreenNodeCls()):
             self.frame=LiveFrame(self.terrain,now,self.atlas,sys.blocks,sys.biome,lights,pos,dim,v,layer,night)
             self.key=key
             self.job=self.board.start(self.frame)
-            self.detail.begin(self.frame,self.unit)
+            self.detail.begin(self.frame,self.unit,defer_flush=True)
             self.deadline=now+1.2
         if moved or now>=self.overlay_time:
             self.overlay_time=now+.12
@@ -495,6 +495,11 @@ class MapHUD(api.GetScreenNodeCls()):
             if self.detail.task is None:
                 self.overlay_time=0
                 self.deadline=time.time()+1.2
+        elif self.detail.dirty:
+            # Commit removed tiles before leaving this update, even when no
+            # replacement work is queued. Never issue an extra strip flush
+            # before the detailed renderer has had its slice.
+            self.detail.flush()
         if self.first_paint is None and self.detail.visible:
             self.first_paint=time.time()-self.load_started
         if (self.first_complete is None and self.detail.progress==100 and

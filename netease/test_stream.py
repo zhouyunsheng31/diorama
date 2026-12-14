@@ -83,6 +83,41 @@ class Streaming(unittest.TestCase):
         finish(h)
         self.assertTrue(d.visible)
 
+    def test_returning_tile_reuses_checked_native_layout(self):
+        g,h,pos=setup('village')
+        finish(h)
+        d=h.detail
+        at=next(iter(d.requested))
+        raw,identity=d.keys(at)
+        layer=d.active.pop(at)
+        layer.hide()
+        d.park(layer)
+        # A warm round trip needs neither repaints nor native size readbacks.
+        with patch.object(Layer,'draw',side_effect=AssertionError('cache miss')), \
+             patch.object(Widget,'GetSize',side_effect=AssertionError('repeated validation')):
+            list(d.tile(at,raw,identity))
+            d.flush()
+        self.assertIs(d.active[at],layer)
+        self.assertTrue(layer.visible)
+        self.assertTrue(layer.record[2])
+
+    def test_parked_tile_refuses_replaced_raw_record(self):
+        g,h,pos=setup('village')
+        finish(h)
+        d=h.detail
+        at=next(iter(d.requested))
+        raw,identity=d.keys(at)
+        layer=d.active.pop(at)
+        layer.hide()
+        d.park(layer)
+        previous=layer.record
+        new=d.bank.put(raw,previous[1],d.frame.now)
+        self.assertIsNot(previous,new)
+        list(d.tile(at,raw,identity))
+        d.flush()
+        self.assertIs(d.active[at].record,new)
+        self.assertEqual(d.active[at].reuse_key,(identity,id(new),d.ratio))
+
     def test_fractional_ui_rounding(self):
         g,h,pos=setup('village')
         with patch.object(Widget,'GetSize',lambda n:tuple(round(x) for x in n.size)):
