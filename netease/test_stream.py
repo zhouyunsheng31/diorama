@@ -9,9 +9,34 @@ from village import coast, BirchForest
 from DioramaScripts.fidelity import FineScene
 from DioramaScripts.accelerated import Accelerated
 from DioramaScripts.renderer import project
+from DioramaScripts.detail import EDGE
+from DioramaScripts.stream import Layer
+from types import SimpleNamespace
 
 
 class Streaming(unittest.TestCase):
+    def test_reexposed_pool_cell_keeps_exact_geometry_and_alpha(self):
+        def create(*a):
+            node=Widget()
+            node.alpha=1.0
+            return node
+        h=SimpleNamespace(CreateChildControl=create)
+        layer=Layer(Widget())
+        rows=[[None]*EDGE for _ in range(EDGE)]
+        rows[0][0]=(100,170,90,120)
+        rows[0][2]=(102,48,92,89)
+        list(layer.draw(h,rows,1,1))
+        saved=[(n.pos,n.size,n.color,n.alpha) for n in layer.nodes]
+        rows[0][2]=None
+        list(layer.draw(h,rows,1,1))
+        self.assertFalse(layer.nodes[1].visible)
+        rows[0][2]=(102,48,92,89)
+        with patch.object(Widget,'SetAlpha',side_effect=AssertionError('redundant alpha')), \
+             patch.object(Widget,'SetSize',side_effect=AssertionError('redundant size')):
+            list(layer.draw(h,rows,1,1))
+        self.assertEqual(saved,[(n.pos,n.size,n.color,n.alpha) for n in layer.nodes])
+        self.assertTrue(layer.nodes[1].visible)
+
     def test_acceleration_matches_individual_rays(self):
         rand=Random(23)
         for scene,height in [(river(),6),(coast(),65),(BirchForest(),99)]:

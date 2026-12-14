@@ -56,8 +56,9 @@ class Layer(object):
     def __init__(self,group):
         self.group=group
         self.nodes=[]
+        self.states=[]
         self.last=[]
-        self.where=None
+        self.where=self.size=None
         self.identity=None
         self.visible=False
         self.record=None
@@ -75,32 +76,39 @@ class Layer(object):
     def draw(self,hud,lines,step,ratio):
         # Never expose a partly rewritten group. Children retain geometry and
         # colour between uses. No immediate UI traversal per rectangle.
-        runs=list(rectangles(resolve(lines,step)))
+        runs=rectangles(resolve(lines,step))
         size=ratio*step
         used=len(self.last)
         new=[]
         for n,(x,y,w,h,color) in enumerate(runs):
             state=((x*size,y*size),(w*size,h*size),color)
             new.append(state)
-            prev=self.last[n] if n<used else None
-            if prev==state:continue
             fresh=n>=len(self.nodes)
             if fresh:
                 node=hud.CreateChildControl('diorama_cn.cell','c%d'%n,self.group,False)
                 if not node:raise ValueError('HD cell unavailable')
                 self.nodes.append(node)
+                self.states.append(None)
             node=self.nodes[n]
-            if not prev or state[0]!=prev[0]:node.SetPosition(state[0])
-            if not prev or state[1]!=prev[1]:node.SetSize(state[1])
-            if not prev or prev[2][:3]!=color[:3]:
-                node.asImage().SetSpriteColor((color[0]/255,color[1]/255,color[2]/255))
-            if (not fresh and not prev) or (prev[2][3] if prev else 255)!=color[3]:
-                node.SetAlpha(color[3]/255)
-            if not fresh and not prev:node.SetVisible(True,False)
+            prev=self.states[n]
+            # Hidden pooled cells keep their actual geometry and colour. A
+            # half-written cell is invalidated before touching the engine.
+            if state!=prev:
+                self.states[n]=None
+                if not prev or state[0]!=prev[0]:node.SetPosition(state[0])
+                if not prev or state[1]!=prev[1]:node.SetSize(state[1])
+                if not prev or prev[2][:3]!=color[:3]:
+                    node.asImage().SetSpriteColor((color[0]/255,color[1]/255,color[2]/255))
+                if (not fresh and not prev) or (prev[2][3] if prev else 255)!=color[3]:
+                    node.SetAlpha(color[3]/255)
+                self.states[n]=state
+            if not fresh and n>=used:node.SetVisible(True,False)
             if n%16==15:yield
         for node in self.nodes[len(new):used]:node.SetVisible(False,False)
         self.last=new
-        self.group.SetSize((EDGE*ratio,EDGE*ratio))
+        if self.size!=ratio:
+            self.group.SetSize((EDGE*ratio,EDGE*ratio))
+            self.size=ratio
         if not self.visible:
             self.group.SetVisible(True,False)
             self.visible=True
@@ -147,7 +155,7 @@ class Stream(object):
         self.active.clear()
         self.free=list(self.all)
         self.visible=False
-        self.origin=self.anchor=self.key=self.work=self.task=self.frame=None
+        self.origin=self.anchor=self.offset=self.key=self.work=self.task=self.frame=None
         self.pending=[]
         self.progress=0
         self.retained=0
@@ -217,8 +225,10 @@ class Stream(object):
         if self.anchor is None or not (0<=x0-self.anchor[0]<=2*w and 0<=y0-self.anchor[1]<=2*h):
             self.anchor=x0-w,y0-h
             for at,layer in self.active.items():layer.move(self.position(at))
-        self.offset=((self.anchor[0]-x0)*ratio,(self.anchor[1]-y0)*ratio)
-        self.track.SetPosition(self.offset)
+        offset=((self.anchor[0]-x0)*ratio,(self.anchor[1]-y0)*ratio)
+        if self.offset!=offset:
+            self.track.SetPosition(offset)
+            self.offset=offset
         coords=set((x,y) for y in range(y0//EDGE*EDGE,y0+h,EDGE)
                          for x in range(x0//EDGE*EDGE,x0+w,EDGE))
         self.requested=set(coords)
