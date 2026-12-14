@@ -64,7 +64,15 @@ def lum(c):
 
 def display(c):
     l=lum(c)
-    return tuple(DISPLAY[max(0,min(4095,int((l+(v-l)*1.35)*1.16*4095)))] for v in c)
+    # Keep reference operation order and truncation. Avoid the per-component
+    # generator and min/max dispatch in the per-pixel colour transfer.
+    r,g,b=c
+    r=int((l+(r-l)*1.35)*1.16*4095)
+    g=int((l+(g-l)*1.35)*1.16*4095)
+    b=int((l+(b-l)*1.35)*1.16*4095)
+    return (DISPLAY[0 if r<0 else 4095 if r>4095 else r],
+            DISPLAY[0 if g<0 else 4095 if g>4095 else g],
+            DISPLAY[0 if b<0 else 4095 if b>4095 else b])
 
 
 def bilinear(values,u,v):

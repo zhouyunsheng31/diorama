@@ -59,16 +59,27 @@ class Raster(object):
                     if len(raw)>8192:
                         raw.popitem(last=False)
                     yield None
-        # Hold the neighbourhood during outlining even after FIFO eviction.
+        # Index three rows once instead of rehashing four coordinate pairs
+        # per pixel. Hold the neighbourhood during outlining.
+        xs=range(x0-1,x0+w+1)
+        above=[raw[x,y0-1] for x in xs]
+        current=[raw[x,y0] for x in xs]
         for y in range(y0,y0+h):
             row=[]
-            for x in range(x0,x0+w):
-                p=raw[x,y]
+            below=[raw[x,y+1] for x in xs]
+            for i in range(1,w+1):
+                p=current[i]
                 if p:
-                    color=outline(p,(raw[x-1,y],raw[x+1,y],raw[x,y-1],raw[x,y+1]))
+                    depth=p[1]
+                    left,right,up,down=current[i-1],current[i+1],above[i],below[i]
+                    if ((left and depth-left[1]>1.5) or (right and depth-right[1]>1.5)
+                            or (up and depth-up[1]>1.5) or (down and depth-down[1]>1.5)):
+                        color=outline(p,(left,right,up,down))
+                    else:color=p[0]
                     row.append((color,p[2],p[3],p[4]))
                 else:
                     row.append(None)
+            above,current=current,below
             yield row
 
 

@@ -76,13 +76,15 @@ class Accelerated(FineScene):
         total=0
         heights=self.heights
         get=self.source.GetTopBlockHeight
+        cached=self.kind_cache.get
+        limit=self.max_y
         # Use reference DDA for vertices on zero axes (sub-ULP offsets).
         if x==0 or z==0:
             return FineScene.skylight(self,x,y,z)
         for path,w in PATHS:
             for dx,dy,dz in path:
                 a,b,c=x+dx,y+dy,z+dz
-                if b>=self.max_y:
+                if b>=limit:
                     total+=w
                     break
                 p=a,c
@@ -92,7 +94,8 @@ class Accelerated(FineScene):
                     total+=w
                     break
                 if h>=b:
-                    block=self.solid(a,b,c)
+                    block=cached((a,b,c),MISSING)
+                    if block is MISSING:block=self.solid(a,b,c)
                     if block is None:
                         total+=w
                         break
@@ -180,14 +183,17 @@ class Accelerated(FineScene):
         rx,ry,rz=inv
         tx,ty,tz=(x-a)*rx,(b+1-y)*ry,(c+1-z)*rz
         heights=self.heights
+        limit=self.max_y
+        cached=self.kind_cache.get
         for _ in range(97):
-            if b>=self.max_y:return False
+            if b>=limit:return False
             p=a,c
             if p not in heights:heights[p]=self.source.GetTopBlockHeight(p)
             h=heights[p]
             if h is None:return False
             if h>=b:
-                v=self.solid(a,b,c)
+                v=cached((a,b,c),MISSING)
+                if v is MISSING:v=self.solid(a,b,c)
                 if v is None:return False
                 if v:return True
             if tx<ty and tx<tz:
@@ -204,15 +210,27 @@ class Accelerated(FineScene):
                 tz+=rz
         return False
 
-    def beam(self,x,v):
-        start=self.entry(x,v,self.max_y)
+    def beam(self,x,v,start=None):
+        if start is None:start=self.entry(x,v,self.max_y)
         origin=(v+start*C)/S
         z,y=int(floor(origin)),start-1
         ty,tz=1/S,(origin-z)/C
         t,top=0,True
         water=None
-        while y>=self.min_y:
-            name=self.block(x,y,z)
+        heights=self.heights
+        data=self.blocks
+        low=self.min_y
+        # Skip the dispatcher on known air and cached hits. Never skip an
+        # unloaded column: None has different semantics from empty space.
+        while y>=low:
+            height=heights.get((x,z),MISSING)
+            if height is MISSING:
+                name=self.block(x,y,z)
+            elif height is None:return None
+            elif y>height:name='air'
+            else:
+                name=data.get((x,y,z),MISSING)
+                if name is MISSING:name=self.block(x,y,z)
             if name is None:return None
             if name!='air':
                 k=self.category(name)
@@ -239,8 +257,11 @@ class Accelerated(FineScene):
         sums=[[0.,0.,0.] for i in range(4)]
         depth=0.
         emits=False
+        # All four offsets are inside [py/4, (py+1)/4); the 8-block
+        # entry band is identical, including negative pixel coordinates.
+        start=self.entry(x,v,self.max_y)
         for index,(dx,dy) in enumerate(AA):
-            beam=self.beam(x,v+dy*.25)
+            beam=self.beam(x,v+dy*.25,start)
             if beam is None:
                 return tuple(FineScene.pixel(self,x+i*.25,v) for i in range(4))
             hit,name,top,hy,hz,water,t=beam
