@@ -1,6 +1,13 @@
 # -*- coding: utf-8 -*-
 import math
 import time
+try:
+    # Keep long-lived tile caches out of the cyclic collector's frequent scans.
+    # A full collection runs at safe points (closing the map).
+    import gc
+    gc.set_threshold(2000,100000,100000)
+except Exception:
+    gc=None
 import mod.client.extraClientApi as api
 from DioramaScripts.renderer import project
 from DioramaScripts.stream import Stream
@@ -382,6 +389,9 @@ class MapHUD(api.GetScreenNodeCls()):
                     hud.invalidate()
                     hud.visibility()
             self.atlas.flush(8)
+            if gc:
+                try:gc.collect()
+                except Exception:pass
         # Native widgets can retain the script screen through callbacks.
         # Drop per-screen references, keeping only the shared terrain bank.
         if hasattr(self,'detail'):
@@ -489,7 +499,7 @@ class MapHUD(api.GetScreenNodeCls()):
             # Spend most of one 30 Hz update on catching up. Once the map
             # is filled, only the moving edge needs the shorter budget.
             catchup=self.detail.progress<90
-            end=now+(.031 if catchup else (.024 if self.big else .020))
+            end=now+(.027 if catchup else (.022 if self.big else .018))
             # Even if the guide is over budget, take one bounded slice.
             self.detail.step(time.time,end)
             if self.detail.task is None:

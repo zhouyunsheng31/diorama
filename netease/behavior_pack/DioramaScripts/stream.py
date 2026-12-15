@@ -75,30 +75,36 @@ class Layer(object):
     def draw(self,hud,lines,step,ratio):
         # Never expose a partly rewritten group. Children retain geometry and
         # colour between uses. No immediate UI traversal per rectangle.
-        runs=list(rectangles(resolve(lines,step)))
+        runs=rectangles(resolve(lines,step))
         size=ratio*step
-        used=len(self.last)
+        last=self.last
+        used=len(last)
         new=[]
+        nodes=self.nodes
+        create=hud.CreateChildControl
         for n,(x,y,w,h,color) in enumerate(runs):
-            state=((x*size,y*size),(w*size,h*size),color)
-            new.append(state)
-            prev=self.last[n] if n<used else None
-            if prev==state:continue
-            fresh=n>=len(self.nodes)
+            pos=(x*size,y*size)
+            extent=(w*size,h*size)
+            prev=last[n] if n<used else None
+            if prev is not None and prev[0]==pos and prev[1]==extent and prev[2]==color:
+                new.append(prev)
+                continue
+            new.append((pos,extent,color))
+            fresh=n>=len(nodes)
             if fresh:
-                node=hud.CreateChildControl('diorama_cn.cell','c%d'%n,self.group,False)
+                node=create('diorama_cn.cell','c%d'%n,self.group,False)
                 if not node:raise ValueError('HD cell unavailable')
-                self.nodes.append(node)
-            node=self.nodes[n]
-            if not prev or state[0]!=prev[0]:node.SetPosition(state[0])
-            if not prev or state[1]!=prev[1]:node.SetSize(state[1])
-            if not prev or prev[2][:3]!=color[:3]:
+                nodes.append(node)
+            node=nodes[n]
+            if prev is None or prev[0]!=pos:node.SetPosition(pos)
+            if prev is None or prev[1]!=extent:node.SetSize(extent)
+            if prev is None or prev[2][0]!=color[0] or prev[2][1]!=color[1] or prev[2][2]!=color[2]:
                 node.asImage().SetSpriteColor((color[0]/255,color[1]/255,color[2]/255))
-            if (not fresh and not prev) or (prev[2][3] if prev else 255)!=color[3]:
+            if (not fresh and prev is None) or (prev[2][3] if prev else 255)!=color[3]:
                 node.SetAlpha(color[3]/255)
-            if not fresh and not prev:node.SetVisible(True,False)
+            if not fresh and prev is None:node.SetVisible(True,False)
             if n%16==15:yield
-        for node in self.nodes[len(new):used]:node.SetVisible(False,False)
+        for node in nodes[len(new):used]:node.SetVisible(False,False)
         self.last=new
         self.group.SetSize((EDGE*ratio,EDGE*ratio))
         if not self.visible:

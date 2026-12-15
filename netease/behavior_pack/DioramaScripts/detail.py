@@ -2,7 +2,7 @@
 from __future__ import division
 from math import floor
 from collections import OrderedDict
-from DioramaScripts.fidelity import outline
+from DioramaScripts.fidelity import INK
 from DioramaScripts.accelerated import Accelerated as FineScene
 from DioramaScripts.atlas import SCALES
 from DioramaScripts.renderer import mix
@@ -10,6 +10,7 @@ from DioramaScripts.mapping import slime_chunk
 
 EDGE=16
 NEXT_FRAME=object()
+_MISSING=object()
 
 
 def check_layout(node,x,y,w,h):
@@ -25,22 +26,31 @@ def check_layout(node,x,y,w,h):
 def rectangles(rows):
     # Merge only identical colours, first along X, then along Y.
     active={}
+    out=[]
+    append=out.append
     for y,row in enumerate(rows):
         new={}
+        n=len(row)
         x=0
-        while x<len(row):
+        while x<n:
+            c=row[x]
             end=x+1
-            while end<len(row) and row[end]==row[x]:
+            while end<n and row[end]==c:
                 end+=1
-            if row[x] is not None:
-                k=x,end-x,row[x]
-                new[k]=active.pop(k,y)
+            if c is not None:
+                k=x,end-x,c
+                y0=active.pop(k,None)
+                if y0 is None:
+                    y0=y
+                new[k]=y0
             x=end
-        for (x,w,c),y0 in active.items():
-            yield x,y0,w,y-y0,c
+        for k,y0 in active.items():
+            append((k[0],y0,k[1],y-y0,k[2]))
         active=new
-    for (x,w,c),y0 in active.items():
-        yield x,y0,w,len(rows)-y0,c
+    total=len(rows)
+    for k,y0 in active.items():
+        append((k[0],y0,k[1],total-y0,k[2]))
+    return out
 
 
 class Raster(object):
@@ -50,22 +60,36 @@ class Raster(object):
 
     def tile(self,x0,y0,w,h):
         raw=self.raw
+        pixel=self.scene.pixel
+        missing=_MISSING
         for y in range(y0-1,y0+h+1):
             for x in range(x0-1,x0+w+1):
-                if (x,y) in raw:
-                    raw[x,y]=raw.pop((x,y))
-                else:
-                    raw[x,y]=self.scene.pixel(x*.25,y*.25)
+                key=x,y
+                p=raw.pop(key,missing)
+                if p is missing:
+                    raw[key]=pixel(x*.25,y*.25)
                     if len(raw)>8192:
                         raw.popitem(last=False)
                     yield None
+                else:
+                    raw[key]=p
         # Hold the neighbourhood during outlining even after FIFO eviction.
         for y in range(y0,y0+h):
             row=[]
             for x in range(x0,x0+w):
                 p=raw[x,y]
                 if p:
-                    color=outline(p,(raw[x-1,y],raw[x+1,y],raw[x,y-1],raw[x,y+1]))
+                    depth=p[1]
+                    left=raw[x-1,y]
+                    right=raw[x+1,y]
+                    over=raw[x,y-1]
+                    under=raw[x,y+1]
+                    if ((left and depth-left[1]>1.5) or (right and depth-right[1]>1.5) or
+                            (over and depth-over[1]>1.5) or (under and depth-under[1]>1.5)):
+                        c=p[0]
+                        color=(INK[c[0]],INK[c[1]],INK[c[2]])
+                    else:
+                        color=p[0]
                     row.append((color,p[2],p[3],p[4]))
                 else:
                     row.append(None)

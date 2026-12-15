@@ -1,7 +1,7 @@
 """Diorama default Java-style sample pipeline. See LICENSE (Dara Adedeji)."""
 from __future__ import division
 from math import sin, cos, radians, floor, exp
-from DioramaScripts.renderer import Scene, S, C, SKY, JITTER, WATER, AIR, pigment, mix
+from DioramaScripts.renderer import Scene, S, C, SKY, JITTER, WATER, AIR, pigment, mix, canonical, MISSING
 
 try:
     from DioramaScripts.face_table import FACES
@@ -88,6 +88,7 @@ class FineScene(Scene):
         Scene.__init__(self,*args,**kw)
         self.surfaces={}
         self.kinds={}
+        self._em={}
         self.lit=self.roof or self.cut is not None
         self.max_y=320
         self.ignore_distant_unknown=True
@@ -125,20 +126,50 @@ class FineScene(Scene):
 
     def blocked(self,x,y,z,dx,dy,dz,reach):
         ix,iy,iz=int(floor(x)),int(floor(y)),int(floor(z))
-        sx,sy,sz=(1 if a>0 else -1 for a in (dx,dy,dz))
-        ax,ay,az=(abs(1/a) if a else 1e100 for a in (dx,dy,dz))
+        sx=1 if dx>0 else -1
+        sy=1 if dy>0 else -1
+        sz=1 if dz>0 else -1
+        ax=abs(1/dx) if dx else 1e100
+        ay=abs(1/dy) if dy else 1e100
+        az=abs(1/dz) if dz else 1e100
         tx=abs(ix+(sx>0)-x)*ax if dx else 1e100
         ty=abs(iy+(sy>0)-y)*ay if dy else 1e100
         tz=abs(iz+(sz>0)-z)*az if dz else 1e100
+        max_y=self.max_y
+        heights=self.heights
+        blocks=self.blocks
+        get_h=self.source.GetTopBlockHeight
+        get_block=self.source.GetBlock
+        kinds=self.kinds
+        category=self.category
         for _ in range(97):
-            if iy>=self.max_y:
+            if iy>=max_y:
                 return False
-            name=self.block(ix,iy,iz)
-            if name is None:
+            col=(ix,iz)
+            h=heights.get(col,MISSING)
+            if h is MISSING:
+                h=get_h(col)
+                heights[col]=h
+            if h is None:
                 return False
-            if self.category(name)==1:
+            if iy>h:
+                name='air'
+            else:
+                p=(ix,iy,iz)
+                value=blocks.get(p,MISSING)
+                if value is MISSING:
+                    raw=get_block(p)
+                    value=canonical(raw[0].split(':')[-1],raw[1] or 0) if raw and raw[0] else None
+                    blocks[p]=value
+                name=value
+                if name is None:
+                    return False
+            k=kinds.get(name)
+            if k is None:
+                k=category(name)
+            if k==1:
                 return True
-            if min(tx,ty,tz)>reach:
+            if tx>reach and ty>reach and tz>reach:
                 return False
             if tx<ty and tx<tz:
                 ix+=sx
@@ -153,10 +184,18 @@ class FineScene(Scene):
 
     def skylight(self,x,y,z):
         key=x,y,z
-        if key not in self.sky:
-            self.sky[key]=sum(w for a,b,c,w in SKY if not self.blocked(
-                x+a*.001,y+b*.001,z+c*.001,a,b,c,12))/TOTAL
-        return self.sky[key]
+        sky=self.sky
+        value=sky.get(key)
+        if value is not None:
+            return value
+        total=0
+        blocked=self.blocked
+        for a,b,c,w in SKY:
+            if not blocked(x+a*.001,y+b*.001,z+c*.001,a,b,c,12):
+                total+=w
+        value=total/TOTAL
+        sky[key]=value
+        return value
 
     def face(self,x,y,z,top,fx,fy):
         key=x,y,z,top
@@ -186,17 +225,27 @@ class FineScene(Scene):
         if self.lit:
             warm=self.glow(x,by,bz)**1.5
             fade=1-min(.5,(self.cut-hy)/60) if self.cut is not None else 1
-            light=[(.42*a+warm*b)*ao*fade for a,b in ((.92,.9),(.96,.75),(1.08,.5))]
-        else:
-            sx,sy,sz=SUNS[index]
-            direct=0 if self.blocked(u,by+.0001 if top else hy,hz if top else bz+.0001,
-                                      sx,sy,sz,40) else .62*(1 if top else sz/sy)
-            ambient=.34*ao*(1-.85*(1-(.15+.85*sky)))
-            shade=1+.22*max(-1,min(1,(hy-64)/64))
-            light=[(ambient*a+direct*b)*shade for a,b in ((.74,1.14),(.86,1),(1.18,.8))]
-        e=emission(name)
+            light=((.42*.92+warm*.9)*ao*fade,(.42*.96+warm*.75)*ao*fade,(.42*1.08+warm*.5)*ao*fade)
+            e=self._em.get(name)
+            if e is None:
+                e=emission(name); self._em[name]=e
+            m=.35+e/15*.85 if e else 0
+            side=.82 if not top else 1
+            return (base[0]*max(m,light[0])*side,base[1]*max(m,light[1])*side,
+                    base[2]*max(m,light[2])*side),base
+        sx,sy,sz=SUNS[index]
+        direct=0 if self.blocked(u,by+.0001 if top else hy,hz if top else bz+.0001,
+                                  sx,sy,sz,40) else .62*(1 if top else sz/sy)
+        ambient=.34*ao*(1-.85*(1-(.15+.85*sky)))
+        shade=1+.22*max(-1,min(1,(hy-64)/64))
+        e=self._em.get(name)
+        if e is None:
+            e=emission(name); self._em[name]=e
         m=.35+e/15*.85 if e else 0
-        return tuple(v*max(m,l)*(1 if top else .82) for v,l in zip(base,light)),base
+        side=1 if top else .82
+        return (base[0]*max(m,(ambient*.74+direct*1.14)*shade)*side,
+                base[1]*max(m,(ambient*.86+direct)*shade)*side,
+                base[2]*max(m,(ambient*1.18+direct*.8)*shade)*side),base
 
     def water(self,entry,u,end,bottom,index):
         x,y,z,t,hy,hz=entry
@@ -221,28 +270,58 @@ class FineScene(Scene):
         ty,tz=1/S,(origin-z)/C
         top,skip=True,self.lit
         t,through,over,water=0,1,(0,0,0),None
+        heights=self.heights
+        blocks=self.blocks
+        get_h=self.source.GetTopBlockHeight
+        get_block=self.source.GetBlock
+        kinds=self.kinds
+        em=self._em
+        category=self.category
+        block=self.block
+        surface=self.surface
+        water_fn=self.water
+        albedo=self.albedo
         while y>=bottom:
-            name=self.block(x,y,z)
-            if name is None:
-                return None
-            k=self.category(name)
+            col=(x,z)
+            h=heights.get(col,MISSING)
+            if h is MISSING:
+                h=get_h(col)
+                heights[col]=h
+            if h is None:return None
+            if y>h:
+                name='air'
+            else:
+                p=(x,y,z)
+                value=blocks.get(p,MISSING)
+                if value is MISSING:
+                    raw=get_block(p)
+                    value=canonical(raw[0].split(':')[-1],raw[1] or 0) if raw and raw[0] else None
+                    blocks[p]=value
+                name=value
+                if name is None:return None
+            k=kinds.get(name)
+            if k is None:
+                k=category(name)
             if k!=1:
                 skip=False
             if not skip and k:
                 hy,hz=start-t*S,origin-t*C
-                if k in (1,3):
-                    color,base=self.surface(name,x,y,z,u,hy,hz,top,index)
+                if k==1 or k==3:
+                    color,base=surface(name,x,y,z,u,hy,hz,top,index)
                     if through<1:
                         factor=lum(color)/max(.05,lum(base))
                         color=tuple(b*through+c*factor for b,c in zip(color,over))
                     if water:
-                        color=self.water(water,u,t,color,index)
-                    return color,-S*hy-C*hz,(x,y,z),bool(emission(name))
+                        color=water_fn(water,u,t,color,index)
+                    e=em.get(name)
+                    if e is None:
+                        e=emission(name); em[name]=e
+                    return color,-S*hy-C*hz,(x,y,z),bool(e)
                 if k==2 and water is None:
                     water=x,y,z,t,hy,hz
-                if k in (4,5):
+                if k==4 or k==5:
                     alpha=.4 if k==5 else .25
-                    tint=self.albedo(name,x,y,z,False)
+                    tint=albedo(name,x,y,z,False)
                     over=tuple(b+through*alpha*c for b,c in zip(over,tint))
                     through*=1-alpha
             if ty<tz:
@@ -257,7 +336,7 @@ class FineScene(Scene):
                 top=False
         rgb=(.0065,.0068,.0085) if skip else (.01,.01,.015)
         if water:
-            rgb=self.water(water,u,water[3]+64,(0,0,0),index)
+            rgb=water_fn(water,u,water[3]+64,(0,0,0),index)
         return rgb,-S*start-C*origin+t,(x,bottom,z),False
 
     def pixel(self,u,v):

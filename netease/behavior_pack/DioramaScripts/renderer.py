@@ -231,27 +231,38 @@ class Scene(object):
             return cached
         lo = row*8
         last_v = getattr(self,"last_v",lo+8)
-        south = int(floor((min(lo+8,last_v)+start*C)/S))
+        if last_v>lo+8:last_v=lo+8
+        south = int(floor((last_v+start*C)/S))
         limit = getattr(self,"min_y",start-112)
+        stop = int(floor((lo+limit*C)/S))-1
         ignore = getattr(self,"ignore_distant_unknown",False)
         heights = self.heights
         get = self.source.GetTopBlockHeight
-        for z in range(south,int(floor((lo+limit*C)/S))-1,-1):
-            if (z+1)*S-lo < limit*C:
+        hget = heights.get
+        miss = MISSING
+        z = south
+        while z>=stop:
+            zs = (z+1)*S-lo
+            if zs < limit*C:
                 break
             loc = (x,z)
-            h = heights.get(loc, MISSING)
-            if h is MISSING:
+            h = hget(loc, miss)
+            if h is miss:
                 h = get(loc)
                 heights[loc] = h
             if h is not None:
-                bound = min(h+1,int(floor(((z+1)*S-lo)/C))+1)
-                limit = max(limit,bound)
-            elif not ignore and (z+1)*S-lo < (start-30)*C:
-                limit = max(limit,start-30)
+                bound = int(floor(zs/C))+1
+                if h+1<bound:
+                    bound = h+1
+                if bound>limit:
+                    limit = bound
+            elif not ignore and zs < (start-30)*C:
+                if start-30>limit:
+                    limit = start-30
             if limit>=start:
                 break
-        result = min(start,limit+1)
+            z -= 1
+        result = limit+1 if limit+1<start else start
         bands[key] = result
         return result
 
