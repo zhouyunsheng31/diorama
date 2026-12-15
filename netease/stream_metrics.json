@@ -4,10 +4,10 @@
   "inputs": "Same block data and material table as the isolated Java baking methods",
   "village": {
     "mini": {
-      "ms": 2495.5,
-      "first_hd_ms": 127.4,
-      "base_ms": 446.0,
-      "updates": 81,
+      "ms": 1559.5,
+      "first_hd_ms": 82.4,
+      "base_ms": 301.0,
+      "updates": 59,
       "controls": 14678,
       "pixels": 25600,
       "origin": [
@@ -15,22 +15,22 @@
         -256
       ],
       "running": {
-        "mean_pct": 99.894,
-        "minimum_pct": 97.0,
+        "mean_pct": 99.939,
+        "minimum_pct": 97.5,
         "first_full_update": 1,
         "last_pct": 100.0,
         "visible_end_pixels": 25600,
-        "mean_step_ms": 10.0,
-        "max_step_ms": 75.17
+        "mean_step_ms": 6.21,
+        "max_step_ms": 19.73
       },
       "different_pixels_at_x0": 0,
       "different_pixels_at_x36": 0
     },
     "world": {
-      "ms": 4399.6,
-      "first_hd_ms": 128.9,
-      "base_ms": 930.0,
-      "updates": 135,
+      "ms": 2505.6,
+      "first_hd_ms": 82.5,
+      "base_ms": 520.6,
+      "updates": 93,
       "controls": 27100,
       "pixels": 49152,
       "origin": [
@@ -38,36 +38,36 @@
         -272
       ],
       "running": {
-        "mean_pct": 99.954,
+        "mean_pct": 99.973,
         "minimum_pct": 98.438,
         "first_full_update": 1,
         "last_pct": 100.0,
         "visible_end_pixels": 49152,
-        "mean_step_ms": 11.95,
-        "max_step_ms": 102.76
+        "mean_step_ms": 6.9,
+        "max_step_ms": 23.05
       },
       "different_pixels_at_x0": 0,
       "different_pixels_at_x36": 0
     },
     "open_after_hud": {
-      "ms": 2011.3,
-      "first_hd_ms": 31.4,
-      "base_ms": 577.3,
-      "updates": 61
+      "ms": 1293.5,
+      "first_hd_ms": 27.4,
+      "base_ms": 276.3,
+      "updates": 49
     },
     "return_to_hud": {
-      "ms": 1.1,
-      "first_hd_ms": 1.1,
-      "base_ms": 1.1,
+      "ms": 5.0,
+      "first_hd_ms": 5.0,
+      "base_ms": 5.0,
       "updates": 1
     }
   },
   "birch": {
     "mini": {
-      "ms": 3500.8,
-      "first_hd_ms": 159.4,
-      "base_ms": 639.0,
-      "updates": 111,
+      "ms": 1919.5,
+      "first_hd_ms": 110.0,
+      "base_ms": 466.3,
+      "updates": 73,
       "controls": 21380,
       "pixels": 25600,
       "origin": [
@@ -75,31 +75,31 @@
         -364
       ],
       "running": {
-        "mean_pct": 99.894,
+        "mean_pct": 99.947,
         "minimum_pct": 97.5,
         "first_full_update": 1,
         "last_pct": 100.0,
         "visible_end_pixels": 25600,
-        "mean_step_ms": 14.76,
-        "max_step_ms": 138.24
+        "mean_step_ms": 8.83,
+        "max_step_ms": 20.81
       },
       "different_pixels_at_x0": 0,
       "different_pixels_at_x36": 0
     },
     "cold_running": {
-      "mean_pct": 66.629,
+      "mean_pct": 76.625,
       "minimum_pct": 0.0,
-      "first_full_update": 120,
+      "first_full_update": 80,
       "last_pct": 100.0,
       "visible_end_pixels": 25600,
-      "mean_step_ms": 28.18,
-      "max_step_ms": 312.28
+      "mean_step_ms": 17.29,
+      "max_step_ms": 32.78
     },
     "world": {
-      "ms": 5989.8,
-      "first_hd_ms": 127.4,
-      "base_ms": 1011.2,
-      "updates": 179,
+      "ms": 3493.7,
+      "first_hd_ms": 82.2,
+      "base_ms": 713.5,
+      "updates": 130,
       "controls": 38889,
       "pixels": 49152,
       "origin": [
@@ -107,27 +107,27 @@
         -380
       ],
       "running": {
-        "mean_pct": 99.933,
-        "minimum_pct": 98.177,
+        "mean_pct": 99.96,
+        "minimum_pct": 98.438,
         "first_full_update": 1,
         "last_pct": 100.0,
         "visible_end_pixels": 49152,
-        "mean_step_ms": 19.1,
-        "max_step_ms": 182.03
+        "mean_step_ms": 10.23,
+        "max_step_ms": 23.19
       },
       "different_pixels_at_x0": 0,
       "different_pixels_at_x36": 0
     },
     "open_after_hud": {
-      "ms": 3445.8,
-      "first_hd_ms": 266.6,
-      "base_ms": 910.3,
-      "updates": 95
+      "ms": 1725.5,
+      "first_hd_ms": 27.5,
+      "base_ms": 355.6,
+      "updates": 65
     },
     "return_to_hud": {
-      "ms": 1.4,
-      "first_hd_ms": 1.4,
-      "base_ms": 1.4,
+      "ms": 6.6,
+      "first_hd_ms": 6.6,
+      "base_ms": 6.6,
       "updates": 1
     }
   }

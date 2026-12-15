@@ -51,7 +51,10 @@ test_acceleration_matches_individual_rays (test_stream.Streaming.test_accelerati
 test_fractional_ui_rounding (test_stream.Streaming.test_fractional_ui_rounding) ... ok
 test_migrate_once (test_stream.Streaming.test_migrate_once) ... ok
 test_no_child_support_keeps_guide (test_stream.Streaming.test_no_child_support_keeps_guide) ... ok
+test_parked_tile_refuses_replaced_raw_record (test_stream.Streaming.test_parked_tile_refuses_replaced_raw_record) ... ok
+test_reexposed_pool_cell_keeps_exact_geometry_and_alpha (test_stream.Streaming.test_reexposed_pool_cell_keeps_exact_geometry_and_alpha) ... ok
 test_retain_rebase_turn_and_teleport (test_stream.Streaming.test_retain_rebase_turn_and_teleport) ... ok
+test_returning_tile_reuses_checked_native_layout (test_stream.Streaming.test_returning_tile_reuses_checked_native_layout) ... ok
 test_limits (test_strips.Raster.test_limits) ... ok
 test_moving_columns (test_strips.Raster.test_moving_columns) ... ok
 test_repaint (test_strips.Raster.test_repaint) ... ok
@@ -60,7 +63,7 @@ test_static_preview_covers_every_pixel (test_strips.Raster.test_static_preview_c
 test_thin_surface (test_strips.Raster.test_thin_surface) ... ok
 
 ----------------------------------------------------------------------
-Ran 60 tests in 20.318s
+Ran 63 tests in 25.028s
 
 OK
 [DioramaCN] detail disabled: ValueError('detail GetSize mismatch: (3, 3) vs (4.0, 4.0)')
@@ -94,8 +97,12 @@ OK
 [DioramaCN] UI ready
 [DioramaCN] UI ready
 [DioramaCN] HD using whole UI units: ValueError('detail GetSize mismatch: (0, 0) vs (0.5, 0.5)')
-[DioramaCN] MapHUD firstHD=0.094s fullHD=1.556s fold=2
+[DioramaCN] MapHUD firstHD=0.111s fullHD=1.454s fold=2
 [DioramaCN] UI ready
 [DioramaCN] HD fallback: ValueError('HD tile unavailable')
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.063s fullHD=0.380s fold=1
+[DioramaCN] MapHUD firstHD=0.082s fullHD=1.494s fold=1
+[DioramaCN] UI ready
+[DioramaCN] MapHUD firstHD=0.082s fullHD=0.364s fold=1
+[DioramaCN] UI ready
+[DioramaCN] MapHUD firstHD=0.085s fullHD=1.506s fold=1
