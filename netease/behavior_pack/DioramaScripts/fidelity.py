@@ -65,9 +65,12 @@ def lum(c):
 def display(c):
     r,g,b=c
     l=r*.2126+g*.7152+b*.0722
-    return (DISPLAY[max(0,min(4095,int((l+(r-l)*1.35)*1.16*4095)))],
-            DISPLAY[max(0,min(4095,int((l+(g-l)*1.35)*1.16*4095)))],
-            DISPLAY[max(0,min(4095,int((l+(b-l)*1.35)*1.16*4095)))])
+    r=int((l+(r-l)*1.35)*1.16*4095)
+    g=int((l+(g-l)*1.35)*1.16*4095)
+    b=int((l+(b-l)*1.35)*1.16*4095)
+    return (DISPLAY[0 if r<0 else 4095 if r>4095 else r],
+            DISPLAY[0 if g<0 else 4095 if g>4095 else g],
+            DISPLAY[0 if b<0 else 4095 if b>4095 else b])
 
 
 def bilinear(values,u,v):

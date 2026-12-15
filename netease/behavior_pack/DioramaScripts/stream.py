@@ -56,14 +56,19 @@ class Layer(object):
     def __init__(self,group):
         self.group=group
         self.nodes=[]
+        self.states=[]
+        self.checked=set()
+        self.group_checked=False
         self.last=[]
-        self.where=None
+        self.where=self.size=None
         self.identity=None
         self.visible=False
         self.record=None
+        self.reuse_key=None
 
     def move(self,where):
         if self.where!=where:
+            self.group_checked=False
             self.group.SetPosition(where)
             self.where=where
 
@@ -77,47 +82,59 @@ class Layer(object):
         # colour between uses. No immediate UI traversal per rectangle.
         runs=rectangles(resolve(lines,step))
         size=ratio*step
-        last=self.last
-        used=len(last)
+        used=len(self.last)
         new=[]
-        nodes=self.nodes
-        create=hud.CreateChildControl
         for n,(x,y,w,h,color) in enumerate(runs):
-            pos=(x*size,y*size)
-            extent=(w*size,h*size)
-            prev=last[n] if n<used else None
-            if prev is not None and prev[0]==pos and prev[1]==extent and prev[2]==color:
-                new.append(prev)
-                continue
-            new.append((pos,extent,color))
-            fresh=n>=len(nodes)
+            state=((x*size,y*size),(w*size,h*size),color)
+            new.append(state)
+            fresh=n>=len(self.nodes)
             if fresh:
-                node=create('diorama_cn.cell','c%d'%n,self.group,False)
+                node=hud.CreateChildControl('diorama_cn.cell','c%d'%n,self.group,False)
                 if not node:raise ValueError('HD cell unavailable')
-                nodes.append(node)
-            node=nodes[n]
-            if prev is None or prev[0]!=pos:node.SetPosition(pos)
-            if prev is None or prev[1]!=extent:node.SetSize(extent)
-            if prev is None or prev[2][0]!=color[0] or prev[2][1]!=color[1] or prev[2][2]!=color[2]:
-                node.asImage().SetSpriteColor((color[0]/255,color[1]/255,color[2]/255))
-            if (not fresh and prev is None) or (prev[2][3] if prev else 255)!=color[3]:
-                node.SetAlpha(color[3]/255)
-            if not fresh and prev is None:node.SetVisible(True,False)
+                self.nodes.append(node)
+                self.states.append(None)
+            node=self.nodes[n]
+            prev=self.states[n]
+            # Hidden pooled cells keep their actual geometry and colour. A
+            # half-written cell is invalidated before touching the engine.
+            if state!=prev:
+                self.states[n]=None
+                if not prev or state[0]!=prev[0]:
+                    self.checked.discard(n)
+                    node.SetPosition(state[0])
+                if not prev or state[1]!=prev[1]:
+                    self.checked.discard(n)
+                    node.SetSize(state[1])
+                if not prev or prev[2][:3]!=color[:3]:
+                    node.asImage().SetSpriteColor((color[0]/255,color[1]/255,color[2]/255))
+                if (not fresh and not prev) or (prev[2][3] if prev else 255)!=color[3]:
+                    node.SetAlpha(color[3]/255)
+                self.states[n]=state
+            if not fresh and n>=used:node.SetVisible(True,False)
             if n%16==15:yield
-        for node in nodes[len(new):used]:node.SetVisible(False,False)
+        for node in self.nodes[len(new):used]:node.SetVisible(False,False)
         self.last=new
-        self.group.SetSize((EDGE*ratio,EDGE*ratio))
+        if self.size!=ratio:
+            self.group_checked=False
+            self.group.SetSize((EDGE*ratio,EDGE*ratio))
+            self.size=ratio
+        self.show()
+
+    def show(self):
         if not self.visible:
             self.group.SetVisible(True,False)
             self.visible=True
 
     def verify(self,ratio):
-        check_layout(self.group,self.where[0],self.where[1],EDGE*ratio,EDGE*ratio)
+        if not self.group_checked:
+            check_layout(self.group,self.where[0],self.where[1],EDGE*ratio,EDGE*ratio)
+            self.group_checked=True
         n=len(self.last)
         if n:
-            for i in set((0,n//2,n-1)):
+            for i in set((0,n//2,n-1))-self.checked:
                 pos,size,_=self.last[i]
                 check_layout(self.nodes[i],pos[0],pos[1],size[0],size[1])
+                self.checked.add(i)
 
 
 class Stream(object):
@@ -128,7 +145,8 @@ class Stream(object):
         self.track=hud.ctrl('/map/detail/track')
         self.bank=hud.terrain.bank
         self.all=[]
-        self.free=[]
+        self.free=OrderedDict()
+        self.free_exact={}
         self.active={}
         self.visible=False
         self.disabled=False
@@ -137,7 +155,8 @@ class Stream(object):
 
     def dispose(self):
         self.work=self.raster=self.hud=self.frame=None
-        self.free=[]
+        self.free=OrderedDict()
+        self.free_exact={}
         self.active.clear()
         self.all=[]
         self.commits=[]
@@ -151,9 +170,15 @@ class Stream(object):
         for layer in self.active.values():
             layer.hide()
         self.active.clear()
-        self.free=list(self.all)
+        self.free.clear()
+        self.free_exact.clear()
+        for layer in self.all:
+            # Reset can follow a failed or rounded native layout.
+            layer.group_checked=False
+            layer.checked.clear()
+            self.park(layer)
         self.visible=False
-        self.origin=self.anchor=self.key=self.work=self.task=self.frame=None
+        self.origin=self.anchor=self.offset=self.key=self.work=self.task=self.frame=None
         self.pending=[]
         self.progress=0
         self.retained=0
@@ -196,7 +221,7 @@ class Stream(object):
     def position(self,at):
         return ((at[0]-self.anchor[0])*self.ratio,(at[1]-self.anchor[1])*self.ratio)
 
-    def begin(self,f,unit):
+    def begin(self,f,unit,defer_flush=False):
         if self.disabled or not f.opt['hd'] or not f.opt['quality'] or f.scale>2:
             if self.key is not None:self.reset()
             return
@@ -223,8 +248,10 @@ class Stream(object):
         if self.anchor is None or not (0<=x0-self.anchor[0]<=2*w and 0<=y0-self.anchor[1]<=2*h):
             self.anchor=x0-w,y0-h
             for at,layer in self.active.items():layer.move(self.position(at))
-        self.offset=((self.anchor[0]-x0)*ratio,(self.anchor[1]-y0)*ratio)
-        self.track.SetPosition(self.offset)
+        offset=((self.anchor[0]-x0)*ratio,(self.anchor[1]-y0)*ratio)
+        if self.offset!=offset:
+            self.track.SetPosition(offset)
+            self.offset=offset
         coords=set((x,y) for y in range(y0//EDGE*EDGE,y0+h,EDGE)
                          for x in range(x0//EDGE*EDGE,x0+w,EDGE))
         self.requested=set(coords)
@@ -241,7 +268,7 @@ class Stream(object):
             if at not in coords:
                 layer=self.active.pop(at)
                 layer.hide()
-                self.free.append(layer)
+                self.park(layer)
                 self.dirty=True
         queue=[]
         self.unknown=False
@@ -266,7 +293,7 @@ class Stream(object):
         queue.sort(reverse=True)
         self.pending=queue
         self.update_progress()
-        if self.dirty:self.flush()
+        if self.dirty and not defer_flush:self.flush()
 
     def cancel(self):
         at=self.work[0]
@@ -276,8 +303,9 @@ class Stream(object):
             layer=self.active.pop(at)
             layer.hide()
             layer.last=[]
+            layer.reuse_key=None
             for node in layer.nodes:node.SetVisible(False,False)
-            self.free.append(layer)
+            self.park(layer)
             self.dirty=True
         self.work=None
 
@@ -325,6 +353,23 @@ class Stream(object):
             lines.append(line)
         return lines
 
+    def park(self,layer):
+        self.free[layer]=None
+        if layer.reuse_key is not None:
+            self.free_exact[layer.reuse_key]=layer
+
+    def take(self,key):
+        hit=self.free_exact.pop(key,None)
+        if hit is not None:
+            del self.free[hit]
+            return hit,True
+        if self.free:
+            layer,_=self.free.popitem()
+            if self.free_exact.get(layer.reuse_key) is layer:
+                del self.free_exact[layer.reuse_key]
+            return layer,False
+        return None,False
+
     def tile(self,at,raw,identity):
         x,y=at
         record=self.bank.get(raw,self.frame.now)
@@ -336,10 +381,16 @@ class Stream(object):
             record=self.bank.put(raw,rows,self.frame.now)
         if at in self.requested:self.unknown|=not record[2]
         self.aim(at,record)
+        f=self.frame
+        # A record is immutable. Include scale and compositing identity;
+        # explicitly avoid cached native pixels for live light overlays.
+        dynamic=(f.opt['night'] and f.night) or (f.opt['danger'] and f.scene.lights)
+        key=None if dynamic else (identity,id(record),self.ratio)
         layer=self.active.get(at)
+        reused=False
         if layer is None:
-            if self.free:layer=self.free.pop()
-            else:
+            layer,reused=self.take(key)
+            if layer is None:
                 g=self.hud.CreateChildControl('diorama_cn.tile','t%d'%len(self.all),self.track,False)
                 if not g:raise ValueError('HD tile unavailable')
                 layer=Layer(g)
@@ -347,10 +398,15 @@ class Stream(object):
                 g.SetVisible(False,False)
             self.active[at]=layer
             layer.move(self.position(at))
-        layer.hide()
-        for _ in layer.draw(self.hud,self.composite(record[1]),self.fold,self.ratio):yield
-        layer.record=record
-        layer.identity=identity
+        if reused:
+            layer.show()
+        else:
+            layer.reuse_key=None
+            layer.hide()
+            for _ in layer.draw(self.hud,self.composite(record[1]),self.fold,self.ratio):yield
+            layer.record=record
+            layer.identity=identity
+            layer.reuse_key=key
         self.commits.append(layer)
         self.dirty=True
         if not self.visible:
