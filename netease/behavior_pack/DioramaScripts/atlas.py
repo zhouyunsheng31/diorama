@@ -27,6 +27,7 @@ class Atlas(object):
         self.tiles = OrderedDict()
         self.dirty = set()
         self.warned = False
+        self._addresses = {}
         self.options = DEFAULT.copy()
         self.pins = []
         raw = self.load('diorama3_state')
@@ -104,9 +105,8 @@ class Atlas(object):
         return self.pins.index(pin)
 
     def tile(self, key):
-        if key in self.tiles:
-            data = self.tiles.pop(key)
-        else:
+        data = self.tiles.pop(key,None)
+        if data is None:
             data = self.load(key)
         self.tiles[key] = data
         while len(self.tiles)>160:
@@ -123,19 +123,28 @@ class Atlas(object):
 
     def address(self, layer, u, v, level):
         x, y = int(floor(u/level)), int(floor(v/level))
-        key = 'diorama3_%s_%d_%s_%s' % (layer, level, number(x//32), number(y//32))
+        bx, by = x//32, y//32
+        cache = self._addresses
+        ck = layer, level, bx, by
+        key = cache.get(ck)
+        if key is None:
+            key = 'diorama3_%s_%d_%s_%s' % (layer, level, number(bx), number(by))
+            if len(cache)>4096:
+                cache.clear()
+            cache[ck] = key
         return key, str((y%32)*32+x%32)
 
     def put(self, layer, u, v, rgb, height):
         # Each coarse cell holds one representative observed sample.
         value = (height+512)*16777216 + rgb[0]*65536 + rgb[1]*256 + rgb[2]
         value = str(value)
+        iu, iv = int(floor(u)), int(floor(v))
         for level in LEVELS:
             key, cell = self.address(layer, u, v, level)
             data = self.tile(key)
             if level>1 and cell in data:
                 # Keep a stable representative unless reobserving its position.
-                if (int(floor(u))%level or int(floor(v))%level):
+                if (iu%level or iv%level):
                     continue
             if data.get(cell)!=value:
                 data[cell] = value

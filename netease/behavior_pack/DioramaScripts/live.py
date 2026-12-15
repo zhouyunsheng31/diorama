@@ -22,12 +22,32 @@ class Terrain(object):
         self.dim = None
         self.bank=Bank()
         self.tiles = OrderedDict()
+        self.guide = None
+        self.guide_cfg = None
         self.reset_samples(0)
 
     def reset_samples(self, now):
         self.heights, self.blocks, self.biomes = {}, {}, {}
+        self.guide = None
+        self.guide_cfg = None
         self.until = now+9
         self.retry = now+1
+
+    def guide_for(self, scene, min_y, max_y):
+        cfg = (scene.source, scene.cut, scene.roof, scene.biome,
+               scene.shading, min_y, max_y)
+        guide = self.guide
+        if guide is not None and self.guide_cfg == cfg:
+            guide.lights = scene.lights
+            return guide
+        guide = Guide(scene.source, scene.cut, scene.roof, scene.biome,
+                      scene.lights, True, scene.shading)
+        guide.heights, guide.blocks, guide.biomes = scene.heights, scene.blocks, scene.biomes
+        guide.min_y = min_y
+        guide.max_y = max_y
+        self.guide = guide
+        self.guide_cfg = cfg
+        return guide
 
     def prepare(self, dim, now, changes):
         if dim!=self.dim:
@@ -136,10 +156,9 @@ class LiveFrame(Frame):
         scene.quality=False
         self.guide=None
         if self.opt['hd'] and self.opt['quality'] and self.scale<=2:
-            g=self.guide=Guide(scene.source,scene.cut,scene.roof,scene.biome,scene.lights,True,scene.shading)
-            g.heights,g.blocks,g.biomes=scene.heights,scene.blocks,scene.biomes
-            g.min_y=-64 if self.dim==0 else 0
-            g.max_y=min(320 if self.dim==0 else 256,max(122,self.pos[1]+48))
+            g=self.guide=self.terrain.guide_for(
+                scene, -64 if self.dim==0 else 0,
+                min(320 if self.dim==0 else 256,max(122,self.pos[1]+48)))
         self.style=tuple(self.opt[k] for k in ('hd','quality','shade','night','grid','slime','danger','fog'))+(
             int(self.night*12) if self.opt['night'] else 0,)
 

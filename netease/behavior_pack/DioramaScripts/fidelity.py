@@ -63,8 +63,11 @@ def lum(c):
 
 
 def display(c):
-    l=lum(c)
-    return tuple(DISPLAY[max(0,min(4095,int((l+(v-l)*1.35)*1.16*4095)))] for v in c)
+    r,g,b=c
+    l=r*.2126+g*.7152+b*.0722
+    return (DISPLAY[max(0,min(4095,int((l+(r-l)*1.35)*1.16*4095)))],
+            DISPLAY[max(0,min(4095,int((l+(g-l)*1.35)*1.16*4095)))],
+            DISPLAY[max(0,min(4095,int((l+(b-l)*1.35)*1.16*4095)))])
 
 
 def bilinear(values,u,v):
@@ -97,24 +100,28 @@ class FineScene(Scene):
 
     def albedo(self,name,x,y,z,side):
         key=name,side,x//8,z//8
-        if key not in self.colors:
-            rgb=material(name,side)
-            if self.biome and (name in WATER or 'leaves' in name or 'grass' in name):
-                region=self.climate(x,y,z)
-                if name in WATER:
-                    if 'swamp' in region:
-                        rgb=(74,111,87)
-                    elif 'warm_ocean' in region:
-                        rgb=(34,154,184)
-                elif not side or 'leaves' in name:
-                    for tag,tint in [('swamp',(80,101,55)),('savanna',(186,177,81)),
-                                     ('jungle',(68,175,42)),('taiga',(97,142,111)),
-                                     ('desert',(191,173,80)),('snow',(115,146,124))]:
-                        if tag in region:
-                            rgb=mix(rgb,tint,.68)
-                            break
-            self.colors[key]=tuple(LINEAR[k] for k in rgb)
-        return self.colors[key]
+        colors=self.colors
+        cached=colors.get(key)
+        if cached is not None:
+            return cached
+        rgb=material(name,side)
+        if self.biome and (name in WATER or 'leaves' in name or 'grass' in name):
+            region=self.climate(x,y,z)
+            if name in WATER:
+                if 'swamp' in region:
+                    rgb=(74,111,87)
+                elif 'warm_ocean' in region:
+                    rgb=(34,154,184)
+            elif not side or 'leaves' in name:
+                for tag,tint in [('swamp',(80,101,55)),('savanna',(186,177,81)),
+                                 ('jungle',(68,175,42)),('taiga',(97,142,111)),
+                                 ('desert',(191,173,80)),('snow',(115,146,124))]:
+                    if tag in region:
+                        rgb=mix(rgb,tint,.68)
+                        break
+        value=tuple(LINEAR[k] for k in rgb)
+        colors[key]=value
+        return value
 
     def blocked(self,x,y,z,dx,dy,dz,reach):
         ix,iy,iz=int(floor(x)),int(floor(y)),int(floor(z))

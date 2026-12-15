@@ -23,6 +23,7 @@ COLORS = [
     ('stone', (149, 149, 145)), ('wool', (220, 218, 205))]
 WATER = ('water', 'flowing_water')
 AIR = ('air', 'cave_air', 'void_air', 'structure_void', 'tallgrass', 'short_grass')
+MISSING = object()
 
 
 def project(x, y, z):
@@ -140,18 +141,23 @@ class Scene(object):
 
     def block(self, x, y, z):
         column = (x, z)
-        if column not in self.heights:
-            self.heights[column] = self.source.GetTopBlockHeight(column)
-        h = self.heights[column]
+        heights = self.heights
+        h = heights.get(column, MISSING)
+        if h is MISSING:
+            h = self.source.GetTopBlockHeight(column)
+            heights[column] = h
         if h is None:
             return None
         if y > h:
             return 'air'
         p = (x, y, z)
-        if p not in self.blocks:
+        blocks = self.blocks
+        value = blocks.get(p, MISSING)
+        if value is MISSING:
             raw = self.source.GetBlock(p)
-            self.blocks[p] = canonical(raw[0].split(':')[-1],raw[1] or 0) if raw and raw[0] else None
-        return self.blocks[p]
+            value = canonical(raw[0].split(':')[-1],raw[1] or 0) if raw and raw[0] else None
+            blocks[p] = value
+        return value
 
     def climate(self,x,y,z):
         key = (x//8,z//8)
@@ -219,27 +225,35 @@ class Scene(object):
         # remaining ray elevation is below the bound, no further scan is needed.
         row = int(floor(v/8))
         key = x,row,start
-        if key in self.bands:
-            return self.bands[key]
+        bands = self.bands
+        cached = bands.get(key, MISSING)
+        if cached is not MISSING:
+            return cached
         lo = row*8
-        south = int(floor((min(lo+8,getattr(self,"last_v",lo+8))+start*C)/S))
+        last_v = getattr(self,"last_v",lo+8)
+        south = int(floor((min(lo+8,last_v)+start*C)/S))
         limit = getattr(self,"min_y",start-112)
+        ignore = getattr(self,"ignore_distant_unknown",False)
+        heights = self.heights
+        get = self.source.GetTopBlockHeight
         for z in range(south,int(floor((lo+limit*C)/S))-1,-1):
             if (z+1)*S-lo < limit*C:
                 break
-            loc = x,z
-            if loc not in self.heights:
-                self.heights[loc] = self.source.GetTopBlockHeight(loc)
-            h = self.heights[loc]
+            loc = (x,z)
+            h = heights.get(loc, MISSING)
+            if h is MISSING:
+                h = get(loc)
+                heights[loc] = h
             if h is not None:
                 bound = min(h+1,int(floor(((z+1)*S-lo)/C))+1)
                 limit = max(limit,bound)
-            elif not getattr(self,"ignore_distant_unknown",False) and (z+1)*S-lo < (start-30)*C:
+            elif not ignore and (z+1)*S-lo < (start-30)*C:
                 limit = max(limit,start-30)
             if limit>=start:
                 break
-        self.bands[key] = min(start,limit+1)
-        return self.bands[key]
+        result = min(start,limit+1)
+        bands[key] = result
+        return result
 
     def shade(self,x,y,z,side,name):
         k = (x,y,z,side,id(self.lights))
