@@ -313,9 +313,10 @@ class LiveFrame(Frame):
             return cached[0]
         if not self.opt['fog']:
             return fogmod.DARK
-        return fogmod.sample_point(u,v,self.scale,not self.surface,
-                                   not self.opt['quality'],self.now,
-                                   unit=4 if self.view.w==64 else 2)
+        # Cheap world-anchored fog cover for the underpainting tile.
+        gx = tx * EDGE
+        gy = ty * EDGE
+        return self.fog.color(gx, gy)
 
     def sample_live(self,gx,gy):
         s=self.scale

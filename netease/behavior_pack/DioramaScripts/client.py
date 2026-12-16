@@ -19,6 +19,7 @@ from DioramaScripts.mapping import (layer_info, CaveDetector, classify, icon_pos
                                     radar_bounds, pin_position, pin_segment)
 
 NS = 'DioramaCN'
+REAL_CLIENT = False
 ACTIONS = ('close','plus','minus','home','mode','up','down','pin','next','delete',
            'copy','grid','night','quality','radar','pins','fog','shade','danger','hud',
            'west','east','north','south','slime','mark','paste','tp','rename','hd',
@@ -149,6 +150,8 @@ class MapClient(api.GetClientSystemCls()):
             self.ListenForEvent(ns,sys,event,self,fn)
 
     def ready(self,args):
+        global REAL_CLIENT
+        REAL_CLIENT = True
         self.versions = version_info()
         print('[DioramaCN] 0.6.0 target=3.10 engine=%s minecraft=%s'%self.versions)
         self.factory = api.GetEngineCompFactory()
@@ -158,6 +161,14 @@ class MapClient(api.GetClientSystemCls()):
         self.biome = self.factory.CreateBiome(level)
         self.clock = self.factory.CreateTime(level)
         self.atlas = Atlas(self.factory.CreateConfigClient(level))
+        if getattr(self.atlas, 'fresh', False):
+            # First install on a device: start in the light live-map mode so
+            # the game holds a high frame rate even on lower-end phones.
+            # Texture detail (quality) and the HD original pass (hd) stay
+            # one tap away in the layer drawer and are saved once changed.
+            self.atlas.options['hd'] = 0
+            self.atlas.options['quality'] = 0
+            self.atlas.state()
         for key in ('MapHUD','WorldMap'):
             api.RegisterUI(NS,key,'DioramaScripts.client.'+key,'diorama_cn.'+key)
         api.RegisterUI(NS,'Beacon','DioramaScripts.client.Beacon','diorama_cn.Beacon')

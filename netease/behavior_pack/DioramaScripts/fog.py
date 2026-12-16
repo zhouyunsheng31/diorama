@@ -326,52 +326,36 @@ class FogField(object):
         return value
 
     def color(self, gx, gy):
-        """Fog colour for an unknown view cell at absolute grid cell (gx,gy)."""
-        height = self.height
-        scale = self.scale
-        layers = 2 if self.fast else 4
-        r = g = b = 0.0
-        alpha = 0.0
+        """Fast world-anchored fog colour for an unknown cell.
+
+        The full shader layer model is far too slow to run per cell on a
+        phone every time the map refreshes. Use a two-channel noise lookup
+        for the drifting fog banks and tint it toward the lit mist near the
+        explored edge; O(1) per cell.
+        """
+        if self.soft is None:
+            self._build_soft()
+        cx = gx - self.x0
+        cy = gy - self.y0
+        known = self._soft_at(cx, cy)
+        base = NOISE_PERIOD * (2.0 ** (self.steps + 1))
+        x = (gx + 0.5) * self.scale / base
+        y = (gy + 0.5) * self.scale / base
+        t = self.seconds / 1200.0
+        n1 = _channel(0, x + CHANNEL_DRIFT[0][0] * t, y + CHANNEL_DRIFT[0][1] * t)
+        n2 = _channel(1, x + CHANNEL_DRIFT[1][0] * t, y + CHANNEL_DRIFT[1][1] * t)
+        n = n1 * 0.62 + n2 * 0.38
+        if self.fast:
+            n = n * 0.85 + 0.075
+        w = clamp(0.42 + 0.58 * n - known * 0.45)
         shade, lit = self.shade, self.lit
-        th_here = self.thickness_cell(gx, gy)
-        probe_u = -9.0 * self.fog_scale
-        probe_v = -3.6 * self.fog_scale
-        for i in range(layers):
-            h = height * (1.0 - (i + 0.5) / layers)
-            shift = h * C / scale
-            gy_h = int(floor(gy + 0.5 + shift))
-            th = self.thickness_cell(gx, gy_h)
-            a = smoothstep(h - 1.4, h + 1.4, th)
-            if a <= 0.002:
-                continue
-            occ = 0.0
-            if not self.fast:
-                base_u = (gx + 0.5) * scale + probe_u
-                base_v = (gy_h + 0.5) * scale + probe_v
-                pgx = int(floor(base_u / scale))
-                pgy = int(floor(base_v / scale))
-                toward = self.thickness_cell(pgx, pgy)
-                occ = clamp((toward - th) / height * 2.2)
-            light = clamp(0.2 + 0.7 * (h / height) + 0.3 - occ * 0.7)
-            lc = (shade[0] + (lit[0] - shade[0]) * light,
-                  shade[1] + (lit[1] - shade[1]) * light,
-                  shade[2] + (lit[2] - shade[2]) * light)
-            la = a * (0.85 if self.fast else 0.62)
-            inv = 1.0 - alpha
-            r += inv * la * lc[0]
-            g += inv * la * lc[1]
-            b += inv * la * lc[2]
-            alpha += inv * la
-            if alpha > 0.985:
-                break
-        floor_fog = smoothstep(0.5, 2.5, th_here)
-        if floor_fog > 0.0:
-            inv = 1.0 - alpha
-            r += inv * floor_fog * shade[0]
-            g += inv * floor_fog * shade[1]
-            b += inv * floor_fog * shade[2]
-            alpha += inv * floor_fog
-        return _composite(alpha, (r, g, b), shade, lit)
+        r = int(shade[0] + (lit[0] - shade[0]) * w + .5)
+        g = int(shade[1] + (lit[1] - shade[1]) * w + .5)
+        b = int(shade[2] + (lit[2] - shade[2]) * w + .5)
+        # Clamp to valid byte range (palette already inside, keep defensive).
+        return (0 if r < 0 else 255 if r > 255 else r,
+                0 if g < 0 else 255 if g > 255 else g,
+                0 if b < 0 else 255 if b > 255 else b)
 
 
 def sample_point(u, v, scale, cave, fast, seconds, unit=4, known=0.0):
