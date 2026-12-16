@@ -9,7 +9,7 @@ try:
 except Exception:
     gc=None
 import mod.client.extraClientApi as api
-from DioramaScripts.renderer import project
+from DioramaScripts.renderer import project, ReadBudget, ReadPause
 from DioramaScripts.stream import Stream
 from DioramaScripts.atlas import (Atlas, View, SCALES, coordinate, parse_pin, RADAR_RANGES,
                                   format_xaero, parse_xaero)
@@ -19,14 +19,13 @@ from DioramaScripts.mapping import (layer_info, CaveDetector, classify, icon_pos
                                     radar_bounds, pin_position, pin_segment)
 
 NS = 'DioramaCN'
-REAL_CLIENT = False
 ACTIONS = ('close','plus','minus','home','mode','up','down','pin','next','delete',
            'copy','grid','night','quality','radar','pins','fog','shade','danger','hud',
            'west','east','north','south','slime','mark','paste','tp','rename','hd',
            'radarRange','radarPlayers','radarHostile','radarNeutral','radarPassive',
-           'share','hide','tools','viewtab','pintab','layertab') + tuple('color%d'%i for i in range(16))
+           'share','hide','tools','viewtab','pintab','layertab','lite') + tuple('color%d'%i for i in range(16))
 TABS = ('viewtab','pintab','layertab')
-PAGES = (('west','east','north','south','quality','hd'),
+PAGES = (('west','east','north','south','quality','hd','lite'),
          ('pin','next','mark','delete','copy','paste','tp','share','hide','rename',
           'namehint','namebox') + tuple('color%d'%i for i in range(16)),
          ('shade','night','radar','pins','fog','grid','slime','danger','hud','radarRange',
@@ -150,8 +149,6 @@ class MapClient(api.GetClientSystemCls()):
             self.ListenForEvent(ns,sys,event,self,fn)
 
     def ready(self,args):
-        global REAL_CLIENT
-        REAL_CLIENT = True
         self.versions = version_info()
         print('[DioramaCN] 0.6.0 target=3.10 engine=%s minecraft=%s'%self.versions)
         self.factory = api.GetEngineCompFactory()
@@ -161,14 +158,6 @@ class MapClient(api.GetClientSystemCls()):
         self.biome = self.factory.CreateBiome(level)
         self.clock = self.factory.CreateTime(level)
         self.atlas = Atlas(self.factory.CreateConfigClient(level))
-        if getattr(self.atlas, 'fresh', False):
-            # First install on a device: start in the light live-map mode so
-            # the game holds a high frame rate even on lower-end phones.
-            # Texture detail (quality) and the HD original pass (hd) stay
-            # one tap away in the layer drawer and are saved once changed.
-            self.atlas.options['hd'] = 0
-            self.atlas.options['quality'] = 0
-            self.atlas.state()
         for key in ('MapHUD','WorldMap'):
             api.RegisterUI(NS,key,'DioramaScripts.client.'+key,'diorama_cn.'+key)
         api.RegisterUI(NS,'Beacon','DioramaScripts.client.Beacon','diorama_cn.Beacon')
@@ -244,6 +233,7 @@ class MapHUD(api.GetScreenNodeCls()):
         self.first_paint = None
         self.first_complete = None
         self.board = Board(self)
+        self.reader = ReadBudget(self.sys.blocks)
         if not hasattr(self.sys,'terrain'):
             self.sys.terrain = Terrain()
         self.terrain = self.sys.terrain
@@ -331,6 +321,10 @@ class MapHUD(api.GetScreenNodeCls()):
                 self.ctrl('/'+key+'/on').SetVisible(on,False)
                 self.switches[key]=on
         if self.big:
+            lite=not (self.opt['quality'] or self.opt['hd'])
+            if self.switches.get('lite')!=lite:
+                self.ctrl('/lite/on').SetVisible(lite,False)
+                self.switches['lite']=lite
             rng = RADAR_RANGES[max(0,min(len(RADAR_RANGES)-1,int(self.opt['radarRangeIndex'])))]
             self.label('/radarRange/title','高度%d'%rng)
 
@@ -459,6 +453,9 @@ class MapHUD(api.GetScreenNodeCls()):
             return
         v = self.view
         pins = self.atlas.pins
+        if a=='lite':
+            # A preset, not a third persisted flag that can drift out of sync.
+            a='quality' if self.opt['quality'] else 'hd'
         if a.startswith('color'):
             idx = int(a[5:])
             if v.selected is not None and 0<=v.selected<len(pins) and pins[v.selected][0]==self.dim:
@@ -763,7 +760,9 @@ class MapHUD(api.GetScreenNodeCls()):
             lights=sys.light if sys.light and sys.light['dim']==dim else None
             hour=(sys.clock.GetTime() or 0)%24000
             night=max(0,min(1,(hour-12000)/1500.0,(24000-hour)/1500.0))
-            self.frame=LiveFrame(self.terrain,now,self.atlas,sys.blocks,sys.biome,lights,pos,dim,v,layer,night)
+            if self.reader.source is not sys.blocks:
+                self.reader=ReadBudget(sys.blocks)
+            self.frame=LiveFrame(self.terrain,now,self.atlas,self.reader,sys.biome,lights,pos,dim,v,layer,night)
             self.key=key
             self.job=self.board.start(self.frame)
             self.detail.begin(self.frame,self.unit,defer_flush=True)
@@ -777,19 +776,35 @@ class MapHUD(api.GetScreenNodeCls()):
                 if not self.overlay_error:
                     print('[DioramaCN] overlay unavailable %r'%err)
                     self.overlay_error=True
+        # Bound native misses across both samplers. Coarse covers, overlays
+        # and cave detection above are separate synchronous operations.
+        self.reader.left=128
+        try:
+            self.advance(now)
+        finally:
+            self.reader.left=None
+        if now>=self.save_time and (time.time()-now<.005 or now-self.save_time>1):
+            self.atlas.flush(1)
+            self.save_time=now+.25
+
+    def advance(self,now):
         if self.job is not None:
-            before=self.frame.drawn
-            # Always finish at least one unit; a new origin reuses finished tiles.
+            uv_left=64
             for _ in range(96):
                 try:
-                    next(self.job)
+                    result=next(self.job)
+                    if result is ReadPause:
+                        break
+                    if result:
+                        uv_left-=result
+                        if uv_left<=0:break
                 except StopIteration:
                     self.job=None
                     self.failures=0
                     self.deadline=time.time()+self.next_delay()
                     self.overlay_time=0
                     break
-                if time.time()-now>=.0008 and (self.frame.drawn!=before or self.frame.drawn==self.frame.total):
+                if time.time()-now>=.0008:
                     break
         moving = (now - self.last_move) < 0.35 if self.last_move else False
         if self.detail.task is not None and not moving:
@@ -799,12 +814,15 @@ class MapHUD(api.GetScreenNodeCls()):
             # texture detail fills in while standing still.
             catchup=self.detail.progress<90
             end=now+(.0012 if catchup else (.0008 if self.big else .0006))
-            # Even if the guide is over budget, take one bounded slice.
-            self.detail.step(time.time,end)
+            # Never add a costly first HD ray to an already late update.
+            if self.reader.left and time.time()<end:
+                self.detail.step(time.time,end)
+            elif self.detail.dirty:
+                self.detail.flush()
             if self.detail.task is None:
                 self.overlay_time=0
                 self.deadline=time.time()+self.next_delay()
-        elif self.detail.task is None and self.detail.dirty:
+        elif self.detail.dirty:
             # Commit removed tiles before leaving this update, even when no
             # replacement work is queued. Never issue an extra strip flush
             # before the detailed renderer has had its slice.
@@ -816,9 +834,6 @@ class MapHUD(api.GetScreenNodeCls()):
             self.first_complete=time.time()-self.load_started
             print('[DioramaCN] %s firstHD=%.3fs fullHD=%.3fs fold=%d'%(
                 'WorldMap' if self.big else 'MapHUD',self.first_paint,self.first_complete,self.detail.fold))
-        if now>=self.save_time and (time.time()-now<.005 or now-self.save_time>1):
-            self.atlas.flush(1)
-            self.save_time=now+.25
 
     def scan_entity_list(self, me, foot, rng):
         s = self.sys

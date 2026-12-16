@@ -1,7 +1,7 @@
 """World-anchored, interruptible original-quality map for both screens."""
 from __future__ import division
 from collections import OrderedDict
-from DioramaScripts.detail import EDGE, Raster, check_layout, rectangles
+from DioramaScripts.detail import EDGE, Raster, check_layout, rectangles, NEXT_FRAME
 from DioramaScripts.accelerated import Accelerated
 from DioramaScripts.renderer import S,C,mix
 from DioramaScripts.mapping import slime_chunk
@@ -111,8 +111,10 @@ class Layer(object):
                     node.SetAlpha(color[3]/255)
                 self.states[n]=state
             if not fresh and n>=used:node.SetVisible(True,False)
-            if n%4==3:yield
-        for node in self.nodes[len(new):used]:node.SetVisible(False,False)
+            yield 1
+        for node in self.nodes[len(new):used]:
+            node.SetVisible(False,False)
+            yield 1
         self.last=new
         if self.size!=ratio:
             self.group_checked=False
@@ -236,6 +238,13 @@ class Stream(object):
                     int(f.night*12) if f.opt['night'] else 0,self.fold)
         x0,y0=int(f.x0*4*f.scale),int(f.y0*4*f.scale)
         w,h=int(f.view.w*4*f.scale),int(f.view.h*4*f.scale)
+        # A slow stationary pass can outlive the 45 s raw cache TTL. Don't
+        # continuously rebake its centre before ever reaching the edge. Only
+        # pin already displayed, complete records for this pass; bank edits
+        # still remove them immediately. A new pass checks real time again.
+        if (not self.task or self.origin!=(x0,y0) or
+                (self.unknown and self.requested.issubset(self.active))):
+            self.pass_start=f.now
         if self.origin and self.origin!=(x0,y0):
             dx,dy=x0-self.origin[0],y0-self.origin[1]
             if f.view.track and abs(dx)<w//2 and abs(dy)<h//2:
@@ -278,17 +287,21 @@ class Stream(object):
         for at in coords:
             raw,identity=self.keys(at)
             layer=self.active.get(at)
-            record=self.bank.get(raw,f.now)
-            if layer and layer.visible and record and layer.record is record and layer.identity==identity:
+            shown=layer and layer.visible and layer.identity==identity and layer.record
+            record=self.bank.get(raw,self.pass_start if shown and shown[2] else f.now)
+            if shown and record and shown is record:
                 if at in self.requested:self.retained+=1
                 self.aim(at,record)
                 if at in self.requested:self.unknown|=not record[2]
                 continue
-            if layer and layer.record and layer.record[0]<=f.now:self.raster=None
+            if self.raster and layer and layer.record and self.sample_start<=layer.record[0]<=f.now:
+                self.raster=None
             if self.work and at==self.work[0]:continue
             x,y=at
             dist=(x+8-self.center[0])**2+(y+8-self.center[1])**2
-            queue.append((0 if at in self.requested else 1,0 if record else 1,dist,at))
+            # Retry an expired, incomplete tile only after unseen tiles.
+            priority=0 if record else (2 if shown else 1)
+            queue.append((0 if at in self.requested else 1,priority,shown[0] if shown else 0,dist,at))
         queue.sort(reverse=True)
         self.pending=queue
         self.update_progress()
@@ -377,9 +390,12 @@ class Stream(object):
         record=self.bank.get(raw,self.frame.now)
         if not record:
             rows=[]
-            for i,row in enumerate(self.scene().tile(x,y,EDGE,EDGE)):
+            for row in self.scene().tile(x,y,EDGE,EDGE):
+                if row is NEXT_FRAME:
+                    yield NEXT_FRAME
+                    continue
                 if row is not None:rows.append(row)
-                if not i%2:yield
+                yield
             record=self.bank.put(raw,rows,self.frame.now)
         if at in self.requested:self.unknown|=not record[2]
         self.aim(at,record)
@@ -405,7 +421,8 @@ class Stream(object):
         else:
             layer.reuse_key=None
             layer.hide()
-            for _ in layer.draw(self.hud,self.composite(record[1]),self.fold,self.ratio):yield
+            for count in layer.draw(self.hud,self.composite(record[1]),self.fold,self.ratio):
+                yield count
             layer.record=record
             layer.identity=identity
             layer.reuse_key=key
@@ -427,6 +444,8 @@ class Stream(object):
     def step(self,clock,deadline):
         if self.task is None:return
         try:
+            # Also throttle native geometry bursts when Python's clock is coarse.
+            painted=0
             for _ in range(1024):
                 if not self.work:
                     if not self.pending:break
@@ -434,7 +453,11 @@ class Stream(object):
                     raw,identity=self.keys(at)
                     self.work=at,identity,self.bank.revision,self.tile(at,raw,identity)
                 try:
-                    next(self.work[3])
+                    result=next(self.work[3])
+                    if result is NEXT_FRAME:break
+                    if result:
+                        painted+=result
+                        if painted>=32:break
                 except StopIteration:
                     self.work=None
                 if clock()>=deadline:break

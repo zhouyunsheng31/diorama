@@ -5,7 +5,7 @@ from collections import OrderedDict
 from DioramaScripts.fidelity import INK
 from DioramaScripts.accelerated import Accelerated as FineScene
 from DioramaScripts.atlas import SCALES
-from DioramaScripts.renderer import mix
+from DioramaScripts.renderer import mix, ReadPause
 from DioramaScripts.mapping import slime_chunk
 
 EDGE=16
@@ -69,7 +69,12 @@ class Raster(object):
                 key=x,y
                 p=raw.pop(key,missing)
                 if p is missing:
-                    raw[key]=pixel(x*.25,y*.25)
+                    while True:
+                        try:
+                            raw[key]=pixel(x*.25,y*.25)
+                            break
+                        except ReadPause:
+                            yield NEXT_FRAME
                     bits[key]=getattr(self.scene,'last_bits',0)
                     if len(raw)>8192:
                         old,_=raw.popitem(last=False)

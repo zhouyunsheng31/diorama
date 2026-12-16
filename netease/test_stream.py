@@ -83,6 +83,30 @@ class Streaming(unittest.TestCase):
         finish(h)
         self.assertTrue(d.visible)
 
+    def test_stationary_slow_pass_outlives_cache_ttl_but_not_edits(self):
+        g,h,pos=setup('village')
+        h.view.zoom=0
+        finish(h)
+        d=h.detail
+        at=next(iter(d.requested))
+        raw,_=d.keys(at)
+        record=d.active[at].record
+        d.task=True  # Other tiles still baking on a slow client.
+        h.frame.now=record[0]+1
+        d.begin(h.frame,h.unit)
+        self.assertIs(d.bank.tiles.get(raw),record)
+        self.assertEqual(d.progress,100)
+        # A new pass must check current time and refresh stale data.
+        d.begin(h.frame,h.unit)
+        self.assertNotIn(raw,d.bank.tiles)
+        self.assertLess(d.progress,100)
+        finish(h)
+        d.task=True
+        d.bank.change([(at[0]*.25,at[1]*.25)])
+        d.begin(h.frame,h.unit)
+        self.assertNotIn(raw,d.bank.tiles)
+        self.assertLess(d.progress,100)
+
     def test_returning_tile_reuses_checked_native_layout(self):
         g,h,pos=setup('village')
         finish(h)

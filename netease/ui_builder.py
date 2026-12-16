@@ -16,7 +16,7 @@ PALE = [.76,.88,.88]
 BAR = [0,0,0]
 BUTTONS = [('close','返回'),('home','居中'),('plus','+'),('minus','-'),
            ('west','西'),('east','东'),('north','北'),('south','南'),
-           ('mode','自动'),('quality','纹理'),('up','层+'),('down','层-'),
+           ('mode','自动'),('quality','纹理'),('lite','轻量模式'),('up','层+'),('down','层-'),
            ('pin','新建'),('next','下一个'),('delete','删除'),('copy','复制'),
            ('grid','区块'),('night','昼夜'),('radar','雷达'),('pins','路标'),
            ('fog','雾效'),('shade','光影'),('danger','暗区'),('hud','小图'),
@@ -122,6 +122,7 @@ def drawer(children,L):
     add('south',col2,y0+20)
     add('quality',col1,y0+42,switch=True)
     add('hd',col2,y0+42,switch=True)
+    add('lite',col1,y0+62,w=124,switch=True)
     # Page 1: waypoints
     for row,(a,b) in enumerate((('pin','next'),('mark','delete'),('copy','paste'),
                                 ('tp','share'),('hide','rename'))):

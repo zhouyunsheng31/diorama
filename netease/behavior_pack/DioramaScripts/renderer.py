@@ -120,6 +120,28 @@ def canonical(name,aux):
     return name
 
 
+class ReadPause(Exception):
+    """Pause a cached terrain sample, never confuse a quota with unloaded air."""
+
+
+class ReadBudget(object):
+    def __init__(self,source):
+        self.source=source
+        self.left=None
+
+    def GetTopBlockHeight(self,p):
+        if self.left is not None:
+            if not self.left:raise ReadPause()
+            self.left-=1
+        return self.source.GetTopBlockHeight(p)
+
+    def GetBlock(self,p):
+        if self.left is not None:
+            if not self.left:raise ReadPause()
+            self.left-=1
+        return self.source.GetBlock(p)
+
+
 class Scene(object):
     def __init__(self, source, cut=None, roof=False, biome=None, lights=None,
                  quality=False, shading=True):

@@ -53,14 +53,16 @@ def cave_observation(blocks,dim,pos):
     center = column_covered(blocks,x,y,z)
     if center is not True:
         return center
-    around = [column_covered(blocks,x-1,y,z), column_covered(blocks,x+1,y,z),
-              column_covered(blocks,x,y,z-1), column_covered(blocks,x,y,z+1)]
-    yes = sum(1 for v in around if v is True)
-    unknown = sum(1 for v in around if v is None)
-    if yes >= 2:
-        return True
-    if yes+unknown < 2:
-        return False
+    # Stop once the remaining columns cannot change the consensus.
+    yes = no = 0
+    for dx,dz in ((-1,0),(1,0),(0,-1),(0,1)):
+        covered = column_covered(blocks,x+dx,y,z+dz)
+        if covered is True:
+            yes += 1
+            if yes >= 2:return True
+        elif covered is False:
+            no += 1
+            if no >= 3:return False
     return None
 
 

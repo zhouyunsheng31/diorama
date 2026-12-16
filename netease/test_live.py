@@ -60,7 +60,7 @@ class Mobile(unittest.TestCase):
         t=self.t
         h=t.open('MapHUD')
         ticker=count()
-        # A clock that exceeds the work budget on the first tile every time.
+        # A clock that exceeds the work budget on the first cell every time.
         with patch.object(t.client.time,'time',side_effect=lambda:1000+next(ticker)*.006):
             for k in range(55):
                 self.pos[:]=[-40+k if k<32 else 160-k,99,-16+2*k]
@@ -71,7 +71,13 @@ class Mobile(unittest.TestCase):
                 self.assertTrue(h.ctrl('/map/needle').visible)
                 self.assertTrue(h.ctrl('/map/needle').sprite.endswith('arrow%d'%(k%8)))
                 self.assertEqual(h.frame.pos,tuple(self.pos))
-                self.assertGreater(h.frame.drawn,0)
+                # No 16-cell minimum: even a teleported view must have
+                # complete opaque covers and a resumable first sample.
+                self.assertTrue(h.frame.drawn or h.board.partial is not None)
+                if k==0:
+                    self.assertEqual(h.frame.drawn,0)
+                    self.assertLessEqual(len(h.board.partial[3]),1)
+                    self.assertIsNone(h.detail.work)
                 if k in (0,16,31,32,54):self.verify_view(h,False)
             t.render()
             self.verify_view(h)
@@ -149,11 +155,11 @@ class Mobile(unittest.TestCase):
         t=self.t
         h=t.open('MapHUD')
         ticker=count()
-        # A single yield must exceed the 14 ms preview budget, including
-        # the very last tile. Otherwise a UV write may share that update.
+        # A single cell yield exceeds the preview budget, including on
+        # the very last tile. No UV write may share that update.
         with patch.object(t.client.time,'time',side_effect=lambda:1000+next(ticker)*.016):
             h.step()
-            for _ in range(240):
+            for _ in range(h.frame.total*24):
                 if h.frame.drawn==h.frame.total:break
                 h.step()
             self.assertEqual(h.frame.drawn,h.frame.total)
@@ -171,6 +177,66 @@ class Mobile(unittest.TestCase):
             t.render()
         self.assertFalse(h.uv)
         self.verify_view(h)
+
+    def test_device_ready_and_optional_lite_preset(self):
+        t=self.t
+        factory=NS(CreateBlockInfo=lambda _:t.sys.blocks,CreateGame=lambda _:t.sys.game,
+                   CreateBiome=lambda _:t.sys.biome,CreateTime=lambda _:t.sys.clock,
+                   CreateConfigClient=lambda _:t.storage)
+        with patch.multiple(t.api,create=True,GetLevelId=lambda:'level',
+                            GetEngineCompFactory=lambda:factory,RegisterUI=lambda *a:None,
+                            CreateUI=lambda *a:None):
+            t.client.MapClient.ready(t.sys,{})
+            t.sys.factory=t.factory
+            h=t.open('WorldMap')
+            h.step()
+            self.assertEqual((h.opt['hd'],h.opt['quality']),(1,1))
+            t.click('tools')
+            t.click('lite')
+            t.render()
+            self.assertTrue(h.ctrl('/lite/on').visible)
+            self.assertIsNone(h.detail.task)
+            self.assertFalse(h.detail.visible)
+            self.assertIsNone(h.frame.guide)
+            t.client.MapClient.ready(t.sys,{})
+            self.assertEqual([t.sys.atlas.options[k] for k in ('hd','quality')],[0,0])
+            t.sys.factory=t.factory
+            h=t.open('WorldMap')
+            h.step()
+            t.click('lite')
+            h.step()
+            self.assertFalse(h.ctrl('/lite/on').visible)
+            self.assertEqual((h.opt['hd'],h.opt['quality']),(1,1))
+            self.assertIsNotNone(h.frame.guide)
+
+    def test_native_limits_even_with_frozen_clock(self):
+        h=self.t.open('MapHUD')
+        counts=[0,0,0]
+        def counted(fn,index):
+            def call(*args):
+                counts[index]+=1
+                return fn(*args)
+            return call
+        w=self.t.sys.blocks
+        w.GetTopBlockHeight=counted(w.GetTopBlockHeight,0)
+        w.GetBlock=counted(w.GetBlock,0)
+        create=h.CreateChildControl
+        def child(template,*args):
+            if template=='diorama_cn.cell':counts[1]+=1
+            return create(template,*args)
+        h.CreateChildControl=child
+        with patch.object(self.t.client.time,'time',return_value=100), \
+             patch.object(harness.Widget,'SetSpriteUV',counted(harness.Widget.SetSpriteUV,2)):
+            for i in range(700):
+                counts[:]=[0,0,0]
+                h.step()
+                # The first update also samples synchronous covers and roof.
+                if i:self.assertLessEqual(counts[0],128)
+                self.assertLessEqual(counts[1],32)
+                self.assertLessEqual(counts[2],64)
+                if h.job is None and h.detail.visible:break
+            self.assertTrue(h.detail.visible)
+            self.verify_view(h)
 
     def test_stream_default_in_both_views(self):
         t=self.t

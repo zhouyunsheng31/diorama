@@ -281,6 +281,10 @@ class FogField(object):
     def _build_soft(self):
         w, h = self.w, self.h
         mask = self.grid
+        if not any(mask):
+            # Both blur passes are exactly zero on an unexplored screen.
+            self.soft = [0.0] * (w * h)
+            return
         if self.rounded and w > 2 and h > 2:
             # Round known corners off: a known cell with fewer than three
             # known 4-neighbours becomes a corner pixel; fog may grow there.

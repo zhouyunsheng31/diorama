@@ -86,7 +86,6 @@ class Atlas(object):
         self.options = DEFAULT.copy()
         self.pins = []
         raw = self.load('diorama3_state')
-        self.fresh = not bool(raw.get('options'))
         self.names = raw.get('names',{})
         if not isinstance(self.names,dict):
             self.names = {}

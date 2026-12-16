@@ -6,7 +6,7 @@ from DioramaScripts.atlas import SCALES, world
 from DioramaScripts.mapping import Frame, slime_chunk
 from DioramaScripts.stream import Bank
 from DioramaScripts.accelerated import Guide
-from DioramaScripts.renderer import AIR, WATER, C, S, mix
+from DioramaScripts.renderer import AIR, WATER, C, S, mix, ReadPause
 from DioramaScripts.fidelity import material, emission, display, effective_rgb
 from DioramaScripts import fog as fogmod
 
@@ -448,13 +448,14 @@ class Board(object):
         self.hud=hud
         self.slots={}
         self.track=hud.ctrl('/map/viewport/track')
+        self.partial=None
         self.base=None
         self.position=None
 
     def reset(self):
         # A partial native write may already have taken effect. Keep all
         # groups known so the next start also parks any surplus edge rows.
-        self.position=None
+        self.position=self.partial=None
         for slot in self.slots.values():
             slot.location=slot.identity=slot.data=None
             slot.covered=False
@@ -501,20 +502,37 @@ class Board(object):
             if idx not in active:
                 slot.move((-128,-128))
         f.total=len(active)
-        dirty.sort(key=lambda row:row[0])
+        # Finish one interrupted world tile even while the origin scrolls.
+        # Edits and dimension changes reset the shared sample dictionaries.
+        if self.partial and (self.partial[1] is not f.scene.heights or
+                             f.now-self.partial[2]>.6):
+            self.partial=None
+        resume=self.partial[0] if self.partial else None
+        dirty.sort(key=lambda row:(row[4]!=resume,row[0]))
         return self.fill(f,dirty,active)
 
     def fill(self,f,work,active):
         for _,tx,ty,slot,key,data in work:
             if data is None:
-                pixels=[]
-                for i in range(EDGE):
-                    for j in range(EDGE):
+                if self.partial and self.partial[0]==key:
+                    pixels=self.partial[3]
+                else:
+                    pixels=[]
+                    self.partial=(key,f.scene.heights,f.now,pixels)
+                while len(pixels)<EDGE*EDGE:
+                    i,j=divmod(len(pixels),EDGE)
+                    try:
                         pixels.append(f.sample_live(tx*EDGE+i,ty*EDGE+j))
-                    yield
+                    except ReadPause:
+                        # Retry the same cell; completed block reads are cached.
+                        yield ReadPause
+                    else:
+                        yield
+                self.partial=None
                 data=tuple(pixels)
                 unknown=any(p[1] is None for p in data)
                 if unknown:
+                    if f.opt['fog']:f.fog_anim=True
                     ttl=(0.6 if f.opt['quality'] else 1.0) if f.opt['fog'] else 1
                 else:
                     ttl=10+(tx*11+ty*7)%6
@@ -534,4 +552,4 @@ class Board(object):
             slot=self.slots[idx]
             if not slot.textured:
                 slot.texture()
-                yield
+                yield EDGE*EDGE
