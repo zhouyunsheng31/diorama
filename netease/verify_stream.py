@@ -55,10 +55,14 @@ def capture(h,require_full=True):
 
 
 def finish(h):
+    # Tests jump the camera between positions; a player who stops moving
+    # lets the bounded HD pass resume on the next update.
+    h.last_move=0
     start=time.perf_counter()
     calls=0
     first=base=None
     while calls<10000:
+        h.last_move=0
         h.step()
         assert not h.detail.disabled
         calls+=1

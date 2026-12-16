@@ -111,7 +111,7 @@ class Layer(object):
                     node.SetAlpha(color[3]/255)
                 self.states[n]=state
             if not fresh and n>=used:node.SetVisible(True,False)
-            if n%16==15:yield
+            if n%4==3:yield
         for node in self.nodes[len(new):used]:node.SetVisible(False,False)
         self.last=new
         if self.size!=ratio:
@@ -165,8 +165,7 @@ class Stream(object):
     def reset(self,clear=False):
         if getattr(self,'work',None) is not None:
             self.cancel()
-        if self.visible:
-            self.panel.SetVisible(False)
+        self.panel.SetVisible(False)
         for layer in self.active.values():
             layer.hide()
         self.active.clear()
@@ -380,7 +379,7 @@ class Stream(object):
             rows=[]
             for i,row in enumerate(self.scene().tile(x,y,EDGE,EDGE)):
                 if row is not None:rows.append(row)
-                if not i%8:yield
+                if not i%2:yield
             record=self.bank.put(raw,rows,self.frame.now)
         if at in self.requested:self.unknown|=not record[2]
         self.aim(at,record)

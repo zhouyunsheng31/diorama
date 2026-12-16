@@ -34,6 +34,7 @@ class Terrain(object):
         self.guide_cfg = None
         self.until = now+9
         self.retry = now+1
+        self.retry_heights = True
 
     def guide_for(self, scene, min_y, max_y):
         cfg = (scene.source, scene.cut, scene.roof, scene.biome,
@@ -62,9 +63,12 @@ class Terrain(object):
             self.reset_samples(now)
         elif now>=self.retry:
             self.retry=now+1
-            for cache in (self.blocks,self.heights):
-                for key in [k for k,v in cache.items() if v is None]:
-                    del cache[key]
+            # Scan one cache per tick: a single full scan of both sparse
+            # caches costs milliseconds on mobile.
+            cache = self.heights if self.retry_heights else self.blocks
+            self.retry_heights = not self.retry_heights
+            for key in [k for k,v in cache.items() if v is None]:
+                del cache[key]
         if changes:
             self.bank.change(changes)
             self.reset_samples(now)
@@ -506,8 +510,7 @@ class Board(object):
                 for i in range(EDGE):
                     for j in range(EDGE):
                         pixels.append(f.sample_live(tx*EDGE+i,ty*EDGE+j))
-                    if not f.surface:
-                        yield
+                    yield
                 data=tuple(pixels)
                 unknown=any(p[1] is None for p in data)
                 if unknown:

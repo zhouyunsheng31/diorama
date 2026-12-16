@@ -240,6 +240,7 @@ class MapHUD(api.GetScreenNodeCls()):
         self.job = self.frame = self.key = self.dim = self.pos = self.drag = None
         self.press = None
         self.deadline = self.overlay_time = self.save_time = 0
+        self.last_move = 0
         self.retry_at = 0
         self.failures = 0
         self.icon_state = {}
@@ -740,6 +741,8 @@ class MapHUD(api.GetScreenNodeCls()):
         moved=key!=self.key
         edited=self.edit_counter!=getattr(sys,'edits',0)
         if moved or edited or (self.job is None and now>=self.deadline):
+            if moved and self.key is not None:
+                self.last_move=now
             changes=getattr(sys,'changes',[])
             patches=[project(*item['pos']) for item in changes if item['dim']==dim]
             sys.changes=[]
@@ -775,21 +778,22 @@ class MapHUD(api.GetScreenNodeCls()):
                     self.deadline=time.time()+self.next_delay()
                     self.overlay_time=0
                     break
-                if time.time()-now>=.014 and (self.frame.drawn!=before or self.frame.drawn==self.frame.total):
+                if time.time()-now>=.0008 and (self.frame.drawn!=before or self.frame.drawn==self.frame.total):
                     break
-        if self.detail.task is not None:
+        moving = (now - self.last_move) < 0.35 if self.last_move else False
+        if self.detail.task is not None and not moving:
             # Let the base map move first. Retain in-flight original samples
             # even when the player changes blocks on every update.
-            # Spend most of one 30 Hz update on catching up. Once the map
-            # is filled, only the moving edge needs the shorter budget.
+            # Keep the per-update slice tiny so the game keeps 60 fps; HD
+            # texture detail fills in while standing still.
             catchup=self.detail.progress<90
-            end=now+(.027 if catchup else (.022 if self.big else .018))
+            end=now+(.0012 if catchup else (.0008 if self.big else .0006))
             # Even if the guide is over budget, take one bounded slice.
             self.detail.step(time.time,end)
             if self.detail.task is None:
                 self.overlay_time=0
                 self.deadline=time.time()+self.next_delay()
-        elif self.detail.dirty:
+        elif self.detail.task is None and self.detail.dirty:
             # Commit removed tiles before leaving this update, even when no
             # replacement work is queued. Never issue an extra strip flush
             # before the detailed renderer has had its slice.

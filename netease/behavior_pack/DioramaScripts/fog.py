@@ -209,13 +209,38 @@ class FogField(object):
 
     def mark_tile(self, tx, ty, data, edge=4):
         # data order: i outer, j inner (see Board.fill)
+        w, h = self.w, self.h
+        grid = self.grid
+        gx0 = tx * edge - self.x0
+        gy0 = ty * edge - self.y0
+        if gx0 >= w or gy0 >= h or gx0 + edge <= 0 or gy0 + edge <= 0:
+            return
+        # Fast path: completely known tile (the common case). Use row slice
+        # assignments instead of 16 method calls per tile.
+        all_known = True
+        for p in data:
+            if p[1] is None:
+                all_known = False
+                break
+        if all_known and gx0 >= 0 and gy0 >= 0 and gx0 + edge <= w and gy0 + edge <= h:
+            row = b'\x01' * edge
+            for j in range(edge):
+                at = (gy0 + j) * w + gx0
+                grid[at:at + edge] = row
+            return
         n = 0
         for i in range(edge):
+            cx = gx0 + i
+            if cx < 0 or cx >= w:
+                n += edge
+                continue
             for j in range(edge):
                 p = data[n]
                 n += 1
                 if p[1] is not None:
-                    self.mark(tx * edge + i, ty * edge + j)
+                    cy = gy0 + j
+                    if 0 <= cy < h:
+                        grid[cy * w + cx] = 1
 
     @staticmethod
     def _blur(data, w, h, radius):
