@@ -14,7 +14,7 @@ from DioramaScripts.stream import Stream
 from DioramaScripts.atlas import (Atlas, View, SCALES, coordinate, parse_pin, RADAR_RANGES,
                                   format_xaero, parse_xaero)
 from DioramaScripts.live import Board, Terrain, LiveFrame
-from DioramaScripts.mapping import (layer_info, classify, icon_pos, mob_face, clean_name,
+from DioramaScripts.mapping import (layer_info, CaveDetector, classify, icon_pos, mob_face, clean_name,
                                     radar_bounds, pin_position, pin_segment)
 
 NS = 'DioramaCN'
@@ -238,6 +238,7 @@ class MapHUD(api.GetScreenNodeCls()):
         self.failures = 0
         self.icon_state = {}
         self.icon_nodes = {}
+        self.cave = CaveDetector()
         self.scan = []
         self.scan_me = self.scan_dim = None
         self.next_scan = 0
@@ -666,7 +667,7 @@ class MapHUD(api.GetScreenNodeCls()):
             sys.changes=[]
             self.terrain.prepare(dim,now,patches)
             self.edit_counter=getattr(sys,'edits',0)
-            layer=layer_info(sys.blocks,dim,pos,self.opt['mode'],v.shift)
+            layer=self.cave.update(sys.blocks,dim,pos,self.opt['mode'],v.shift,now)
             lights=sys.light if sys.light and sys.light['dim']==dim else None
             hour=(sys.clock.GetTime() or 0)%24000
             night=max(0,min(1,(hour-12000)/1500.0,(24000-hour)/1500.0))

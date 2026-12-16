@@ -554,5 +554,79 @@ class WaypointParity(unittest.TestCase):
         self.assertEqual(len([k for k in wby if k.startswith('pname') and not k.startswith('pnamebg')]), 8)
 
 
+class CaveParity(unittest.TestCase):
+    def test_big_cave_and_transparent_roof(self):
+        from test_map import World
+        from DioramaScripts.mapping import layer_info, cave_observation
+        w = World()
+        for y in range(20, 26):
+            w.put(0, y, 0, 'stone')
+        # A tall cave ceiling used to be missed by the old 2..9 window.
+        self.assertEqual(layer_info(w, 0, (0, 1, 0), 0, 0), ('d0_c4', 4, False))
+        glass = World()
+        for y in (3, 4):
+            for x in range(-1, 2):
+                for z in range(-1, 2):
+                    glass.put(x, y, z, 'glass' if y == 3 else 'leaves')
+        self.assertEqual(layer_info(glass, 0, (0, 1, 0), 0, 0), ('d0_s', None, False))
+        self.assertFalse(cave_observation(glass, 0, (0, 1, 0)))
+
+    def test_neighbour_roof_consensus(self):
+        from test_map import World
+        from DioramaScripts.mapping import cave_observation
+        thin = World()
+        thin.put(0, 6, 0, 'stone')
+        # One block of stone overhead is not a cave roof.
+        self.assertFalse(cave_observation(thin, 0, (0, 1, 0)))
+        cave = World()
+        for x in (-1, 0, 1):
+            for z in (-1, 0, 1):
+                for y in range(4, 12):
+                    cave.put(x, y, z, 'stone')
+        self.assertTrue(cave_observation(cave, 0, (0, 1, 0)))
+        # Centre covered, only one of four cardinal neighbours covered -> rejected.
+        overhang = World()
+        for x, z in ((0, 0), (0, -1)):
+            for y in range(4, 12):
+                overhang.put(x, y, z, 'stone')
+        self.assertFalse(cave_observation(overhang, 0, (0, 1, 0)))
+
+    def test_hysteresis_unknown_manual_and_teleport(self):
+        from test_map import World
+        from DioramaScripts.mapping import CaveDetector
+        cave = World()
+        for x in (-1, 0, 1):
+            for z in (-1, 0, 1):
+                for y in range(4, 12):
+                    cave.put(x, y, z, 'stone')
+        open_sky = World()
+        d = CaveDetector()
+        # First covered reading does not flip yet; second one enters the cave.
+        self.assertEqual(d.update(cave, 0, (0, 1, 0), 0, 0, now=0)[0], 'd0_s')
+        self.assertEqual(d.update(cave, 0, (0, 1, 0), 0, 0, now=1)[0], 'd0_c4')
+        # Unknown readings keep the current cave slice.
+        unknown = World()
+        unknown.GetTopBlockHeight = lambda p: None
+        self.assertEqual(d.update(unknown, 0, (0, 1, 0), 0, 0, now=2)[0], 'd0_c4')
+        # Needs three consecutive open readings to leave.
+        self.assertEqual(d.update(open_sky, 0, (0, 1, 0), 0, 0, now=3)[0], 'd0_c4')
+        self.assertEqual(d.update(open_sky, 0, (0, 1, 0), 0, 0, now=4)[0], 'd0_c4')
+        self.assertEqual(d.update(open_sky, 0, (0, 1, 0), 0, 0, now=5)[0], 'd0_s')
+        # Manual overrides always win.
+        self.assertEqual(d.update(open_sky, 0, (0, 1, 0), 2, 4, now=6)[0], 'd0_c8')
+        self.assertEqual(d.update(cave, 0, (0, 1, 0), 1, 0, now=7)[0], 'd0_s')
+        # Teleporting into a cave starts fresh (no stale old state) and
+        # switching dimensions resets the hysteresis.
+        d.update(cave, 0, (0, 1, 0), 0, 0, now=8)
+        d.update(cave, 0, (0, 1, 0), 0, 0, now=9)
+        self.assertEqual(d.update(open_sky, 0, (200, 1, 0), 0, 0, now=10)[0], 'd0_s')
+        # Unknown block reads inside a tall column are also unknown.
+        partial = World()
+        partial.put(0, 20, 0, 'stone')
+        partial.GetBlock = lambda p: None
+        from DioramaScripts.mapping import column_covered
+        self.assertIsNone(column_covered(partial, 0, 1, 0))
+
+
 if __name__ == '__main__':
     unittest.main()

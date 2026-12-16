@@ -6,18 +6,124 @@ from DioramaScripts.atlas import SCALES, number, world
 AA = ((.375,.125),(.875,.375),(.125,.625),(.625,.875))
 
 
+ROOF_TAGS = ('stone','dirt','deepslate','tuff','granite','ore','gravel','cobblestone',
+             'andesite','diorite','calcite','sandstone','terracotta','basalt','blackstone',
+             'mud','clay')
+
+
+def roof_kind(name):
+    return bool(name) and any(k in name for k in ROOF_TAGS)
+
+
+def _block_name(block):
+    if not block:
+        return None
+    return block[0] if isinstance(block,(tuple,list)) else block.get('name')
+
+
+def column_covered(blocks,x,y,z,limit=32):
+    """Reliable solid rock roof above feet: True/False, or None when unknown."""
+    h = blocks.GetTopBlockHeight((x,z))
+    if h is None:
+        return None
+    if h < y+4:
+        return False
+    top = min(h,y+limit)
+    unknown = False
+    for dy in range(2,top-y+1):
+        block = blocks.GetBlock((x,y+dy,z))
+        if block is None:
+            unknown = True
+            continue
+        name = _block_name(block) or ''
+        # Foliage, glass, water and other transparent blocks do not count.
+        if roof_kind(name):
+            return True
+    return None if unknown else False
+
+
+def cave_observation(blocks,dim,pos):
+    """Heuristic underground observation (covered centre + neighbouring roofs).
+
+    Returns True (reliably covered), False (open) or None (unknown; keep state).
+    """
+    if dim == 1:
+        return False
+    x,y,z = pos
+    center = column_covered(blocks,x,y,z)
+    if center is not True:
+        return center
+    around = [column_covered(blocks,x-1,y,z), column_covered(blocks,x+1,y,z),
+              column_covered(blocks,x,y,z-1), column_covered(blocks,x,y,z+1)]
+    yes = sum(1 for v in around if v is True)
+    unknown = sum(1 for v in around if v is None)
+    if yes >= 2:
+        return True
+    if yes+unknown < 2:
+        return False
+    return None
+
+
+class CaveDetector(object):
+    """Auto cave mode with hysteresis and manual override.
+
+    Entering needs two consecutive covered observations; leaving needs three
+    consecutive open ones. Unknown readings keep the current slice. Manual
+    surface/cave modes bypass the detector.
+    """
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.state = False
+        self.cover = 0
+        self.open = 0
+        self.dim = None
+        self.pos = None
+        self.mode = None
+        self.next_time = 0
+
+    def update(self,blocks,dim,pos,mode,shift,now=None):
+        if mode != 0:
+            self.reset()
+            return layer_info(blocks,dim,pos,mode,shift)
+        jump = self.pos is not None and (abs(pos[0]-self.pos[0])>32 or
+                                          abs(pos[1]-self.pos[1])>32 or
+                                          abs(pos[2]-self.pos[2])>32)
+        if dim != self.dim or jump:
+            self.state = False
+            self.cover = 0
+            self.open = 0
+            self.next_time = 0
+        self.dim = dim
+        self.pos = tuple(pos)
+        if now is None or now >= self.next_time:
+            observation = cave_observation(blocks,dim,pos)
+            if now is not None:
+                self.next_time = now+0.2
+            if observation is True:
+                self.open = 0
+                if not self.state:
+                    self.cover += 1
+                    if self.cover >= 2:
+                        self.state = True
+                        self.cover = 0
+            elif observation is False:
+                self.cover = 0
+                if self.state:
+                    self.open += 1
+                    if self.open >= 3:
+                        self.state = False
+                        self.open = 0
+        return layer_info(blocks,dim,pos,2 if self.state else 1,shift)
+
+
 def layer_info(blocks,dim,pos,mode,shift):
     x,y,z = pos
     cave = mode==2
     if mode==0 and dim!=1:
-        h = blocks.GetTopBlockHeight((x,z))
-        if h is not None and h>=y+4:
-            # Foliage above ground should not send a traveller underground.
-            for dy in range(2,10):
-                b = blocks.GetBlock((x,y+dy,z))
-                if b and any(k in b[0] for k in ('stone','dirt','deepslate','tuff','granite','ore','gravel')):
-                    cave = True
-                    break
+        if column_covered(blocks,x,y,z):
+            cave = True
     cut = ((y+5)//4)*4+shift if cave else None
     roof = dim==1 and not cave
     layer = 'd'+number(dim)+('_c'+number(cut) if cave else ('_n' if roof else '_s'))
