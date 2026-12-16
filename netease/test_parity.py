@@ -727,3 +727,130 @@ class FogParity(unittest.TestCase):
             self.assertEqual(h.frame.cell(i, j), (fog.DARK, None, 0))
         self.assertFalse(h.frame.fog_anim)
         self.assertEqual(h.next_delay(), 1.2)
+
+
+class WaypointExtras(unittest.TestCase):
+    def setUp(self):
+        self.t = t = harness.Integration()
+        t.setUp()
+        self.positions = {'me': (0, 10, 0)}
+        t.factory.CreatePos = lambda eid: NS(GetFootPos=lambda: self.positions.get(eid, (0, 10, 0)))
+        t.factory.CreateRot = lambda eid: NS(GetRot=lambda: (0, 0))
+        t.sys.game.GetEntitiesAround = lambda *a: []
+        t.sys.changes = []
+        t.sys.edits = 0
+        self.clipboard = None
+        t.sys.game.GetClipboardContent = lambda: self.clipboard
+        def set_clipboard(text):
+            self.clipboard = text
+            return True
+        t.sys.game.SetClipboardContent = set_clipboard
+
+    def open_map(self, key='WorldMap'):
+        h = self.t.open(key)
+        h.pos = (0, 10, 0)
+        h.dim = 0
+        h.frame = NS(scene=NS(cut=None), drawn=0, total=0, targets={})
+        h.view.follow((0, 10, 0))
+        h.view.zoom = 2
+        return h
+
+    def test_custom_initials_persist_and_share(self):
+        from DioramaScripts.atlas import parse_xaero
+        t = self.t
+        h = self.open_map()
+        # Xaero paste confirmation stores the shared initials (max 2, upper).
+        self.clipboard = u'xaero-waypoint:Home:xy1:5:10:5:3:false:0:Internal-overworld-waypoints'
+        t.click('paste')
+        self.clipboard = u'xaero-waypoint:Home:xy1:5:10:5:3:false:0:Internal-overworld-waypoints'
+        t.click('paste')
+        self.assertEqual(len(t.sys.atlas.pins), 1)
+        pin = t.sys.atlas.pins[0]
+        self.assertEqual(t.sys.atlas.stored_initials(pin), 'XY')
+        h.frame = NS(scene=NS(cut=None), drawn=0, total=0, targets={})
+        h.view.selected = 0
+        h.overlay('me', (0, 10, 0), 100.0)
+        state = [s for s in h.icon_state.values() if s[0] == 'pin'][0]
+        self.assertEqual(state[3], 'XY')
+        # Renaming keeps custom initials; they survive a reload.
+        t.sys.atlas.rename(pin, u'我的家')
+        reloaded = Atlas(t.storage)
+        self.assertEqual(reloaded.stored_initials(pin), 'XY')
+        self.assertEqual(reloaded.name(pin), u'我的家')
+        h.overlay('me', (0, 10, 0), 100.1)
+        t.click('share')
+        shared = parse_xaero(self.clipboard)
+        self.assertEqual(shared['initials'], 'XY')
+        self.assertEqual(shared['name'], u'我的家')
+        # Deleting cleans the stored initials.
+        h.frame = NS(scene=NS(cut=None), drawn=0, total=0, targets={})
+        t.click('delete')
+        t.click('delete')
+        self.assertEqual(t.sys.atlas.pins, [])
+        self.assertEqual(t.sys.atlas.initials, {})
+
+    def test_hide_toggle_persists_and_skips_overlay(self):
+        t = self.t
+        h = self.open_map()
+        idx = t.sys.atlas.add(0, (2, 10, 2))
+        h.view.selected = idx
+        t.click('pintab')
+        h.overlay('me', (0, 10, 0), 100.0)
+        self.assertTrue(any(s[0] == 'pin' for s in h.icon_state.values()))
+        self.assertTrue(t.widgets['/root/hide'].visible)
+        t.click('hide')
+        self.assertFalse(t.sys.atlas.visible(t.sys.atlas.pins[idx]))
+        self.assertEqual(t.widgets['/root/hide/title'].text, u'显示')
+        self.assertEqual(Atlas(t.storage).hidden, {t.sys.atlas.pin_key(t.sys.atlas.pins[idx])})
+        h.overlay('me', (0, 10, 0), 100.1)
+        self.assertFalse(any(s[0] == 'pin' for s in h.icon_state.values()))
+        t.click('hide')
+        self.assertTrue(t.sys.atlas.visible(t.sys.atlas.pins[idx]))
+        self.assertEqual(t.widgets['/root/hide/title'].text, u'隐藏')
+        h.overlay('me', (0, 10, 0), 100.2)
+        self.assertTrue(any(s[0] == 'pin' for s in h.icon_state.values()))
+        # Hidden state is cleaned on delete; old saves without it still load.
+        old = Memory()
+        old.SetConfigData('diorama3_state', dict(stream=1, pins=[[0, 2, 10, 2, 0]]), False)
+        a = Atlas(old)
+        self.assertTrue(a.visible(a.pins[0]))
+        t.sys.atlas.set_visible(t.sys.atlas.pins[idx], False)
+        h.frame = NS(scene=NS(cut=None), drawn=0, total=0, targets={})
+        t.click('delete')
+        t.click('delete')
+        self.assertEqual(t.sys.atlas.hidden, set())
+
+    def test_layout_shared_and_long_press_waypoint(self):
+        from DioramaScripts.layout import Layout
+        from unittest.mock import patch
+        L = Layout(True)
+        self.assertEqual((L.view_w, L.view_h, L.unit), (64, 48, 4))
+        self.assertEqual(L.map_rect(), (L.map_x, L.map_y, 256, 192))
+        self.assertEqual(L.touch_cell(0, 0), (0, 0))
+        self.assertEqual(L.touch_cell(L.map_w - 1, L.map_h - 1), (63, 47))
+        self.assertIsNone(L.touch_cell(-1, 5))
+        self.assertIsNone(L.touch_cell(1, L.map_h))
+        small = Layout(False)
+        self.assertEqual((small.view_w, small.view_h, small.unit), (40, 40, 2))
+        t = self.t
+        h = self.open_map()
+        t.click('tools')
+        self.assertTrue(h.drawer_open)
+        h.overlay('me', (0, 10, 0), 100.0)
+        h.frame.targets[(h.view.w // 2, h.view.h // 2)] = (1, 10, 1)
+        cx, cy = (h.view.w // 2) * h.unit + 2, (h.view.h // 2) * h.unit + 2
+        with patch.object(t.client.time, 'time', return_value=100.0):
+            h.down(dict(TouchPosX=cx, TouchPosY=cy))
+        h.poll_long_press(100.2)
+        self.assertEqual(t.sys.atlas.pins, [])
+        h.poll_long_press(100.5)
+        self.assertEqual(len(t.sys.atlas.pins), 1)
+        self.assertEqual(t.sys.atlas.pins[0][:4], [0, 1, 10, 1])
+        # Moving past 6 logical units turns the gesture into a drag.
+        with patch.object(t.client.time, 'time', return_value=101.0):
+            h.down(dict(TouchPosX=40, TouchPosY=40))
+            h.move(dict(TouchPosX=60, TouchPosY=60))
+        h.poll_long_press(102.0)
+        self.assertEqual(len(t.sys.atlas.pins), 1)
+        h.release({})
+        self.assertIsNone(h.press)

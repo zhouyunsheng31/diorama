@@ -14,6 +14,7 @@ from DioramaScripts.stream import Stream
 from DioramaScripts.atlas import (Atlas, View, SCALES, coordinate, parse_pin, RADAR_RANGES,
                                   format_xaero, parse_xaero)
 from DioramaScripts.live import Board, Terrain, LiveFrame
+from DioramaScripts.layout import Layout
 from DioramaScripts.mapping import (layer_info, CaveDetector, classify, icon_pos, mob_face, clean_name,
                                     radar_bounds, pin_position, pin_segment)
 
@@ -22,13 +23,14 @@ ACTIONS = ('close','plus','minus','home','mode','up','down','pin','next','delete
            'copy','grid','night','quality','radar','pins','fog','shade','danger','hud',
            'west','east','north','south','slime','mark','paste','tp','rename','hd',
            'radarRange','radarPlayers','radarHostile','radarNeutral','radarPassive',
-           'share','viewtab','pintab','layertab') + tuple('color%d'%i for i in range(16))
+           'share','hide','tools','viewtab','pintab','layertab') + tuple('color%d'%i for i in range(16))
 TABS = ('viewtab','pintab','layertab')
-PAGES = (('home','plus','minus','west','east','north','south','mode','quality','hd','up','down'),
-         ('pin','next','mark','delete','copy','paste','tp','share','rename','namehint','namebox') +
-         tuple('color%d'%i for i in range(16)),
+PAGES = (('west','east','north','south','quality','hd'),
+         ('pin','next','mark','delete','copy','paste','tp','share','hide','rename',
+          'namehint','namebox') + tuple('color%d'%i for i in range(16)),
          ('shade','night','radar','pins','fog','grid','slime','danger','hud','radarRange',
           'radarPlayers','radarHostile','radarNeutral','radarPassive','legend'))
+QUICK = ('plus','minus','home','mode','up','down','tools')
 SWITCHES = ('quality','hd','shade','night','radar','pins','fog','grid','slime','danger','hud',
             'radarPlayers','radarHostile','radarNeutral','radarPassive')
 RADAR_OPTIONS = {'player':'radarPlayers','hostile':'radarHostile',
@@ -213,13 +215,16 @@ class MapHUD(api.GetScreenNodeCls()):
         self.sys = SYSTEM
         self.atlas = self.sys.atlas
         self.opt = self.atlas.options
-        self.view = View(64,48) if self.big else View(40,40)
-        self.unit = 4 if self.big else 2
+        self.layout = Layout(self.big)
+        self.view = View(self.layout.view_w, self.layout.view_h)
+        self.unit = self.layout.unit
         # The HUD always follows a locally sampled range, even on a save
         # last opened at a distant atlas-only zoom.
         self.view.zoom = 2 if self.big else min(3,self.opt['zoom'])
         self.labels = {}
-        self.page = None
+        self.page = 0
+        self.drawer_open = False
+        self._vis_state = None
         self.switches = {}
         self.arrow = None
         self.uv = True
@@ -233,6 +238,7 @@ class MapHUD(api.GetScreenNodeCls()):
         self.terrain = self.sys.terrain
         self.map_visible = None
         self.job = self.frame = self.key = self.dim = self.pos = self.drag = None
+        self.press = None
         self.deadline = self.overlay_time = self.save_time = 0
         self.retry_at = 0
         self.failures = 0
@@ -268,22 +274,40 @@ class MapHUD(api.GetScreenNodeCls()):
             b.SetButtonTouchMoveCallback(self.move)
             b.SetButtonTouchUpCallback(self.release)
             b.SetButtonTouchCancelCallback(self.release)
-            self.select_page(0)
+            self.sync_controls_visibility()
+            self.sync_switches()
+            self.sync_palette()
         else:
             self.sys.hud=self
         self.visibility()
         print('[DioramaCN] UI ready')
 
-    def select_page(self,page):
-        if self.page==page:
+    def sync_controls_visibility(self):
+        if not self.big:
             return
-        for i,keys in enumerate(PAGES):
-            if i==page or i==self.page:
-                for name in keys:
-                    self.ctrl('/'+name).SetVisible(i==page,False)
-            self.ctrl('/'+TABS[i]+'/on').SetVisible(i==page,False)
-        self.page=page
-        self.overlay_time=0
+        open_ = bool(getattr(self, 'drawer_open', False))
+        state = (open_, self.page)
+        if self._vis_state == state:
+            return
+        self._vis_state = state
+        self.ctrl('/drawerbg').SetVisible(open_, False)
+        for tab in TABS:
+            self.ctrl('/' + tab).SetVisible(open_, False)
+        for i, keys in enumerate(PAGES):
+            show = open_ and i == self.page
+            for name in keys:
+                self.ctrl('/' + name).SetVisible(show, False)
+            self.ctrl('/' + TABS[i] + '/on').SetVisible(show, False)
+
+    def select_page(self, page, open_drawer=True):
+        if self.big and open_drawer:
+            self.drawer_open = True
+        if self.page == page and self._vis_state == (bool(self.big and self.drawer_open), page):
+            return
+        self.page = page
+        if self.big:
+            self.sync_controls_visibility()
+        self.overlay_time = 0
         self.sync_switches()
         self.sync_palette()
         self.UpdateScreen(False)
@@ -346,11 +370,16 @@ class MapHUD(api.GetScreenNodeCls()):
         self.notice,self.notice_time = msg,time.time()+3
 
     def down(self,args):
-        self.drag = (args['TouchPosX'],args['TouchPosY'])
+        x,y = args['TouchPosX'],args['TouchPosY']
+        self.drag = (x,y)
+        self.press = [x,y,time.time(),False]
 
     def move(self,args):
         if self.drag:
             x,y = args['TouchPosX'],args['TouchPosY']
+            if self.press and not self.press[3]:
+                if abs(x-self.press[0])>6 or abs(y-self.press[1])>6:
+                    self.press[3] = True
             dx,dy = [int(round(a/float(self.unit))) for a in (self.drag[0]-x,self.drag[1]-y)]
             if dx or dy:
                 self.drag = (self.drag[0]-dx*self.unit,self.drag[1]-dy*self.unit)
@@ -366,6 +395,24 @@ class MapHUD(api.GetScreenNodeCls()):
 
     def release(self,args):
         self.drag = None
+        self.press = None
+
+    def poll_long_press(self, now):
+        press = self.press
+        if not press or press[3] or not self.big or self.frame is None:
+            return
+        if now - press[2] < 0.45:
+            return
+        press[3] = True
+        cell = self.layout.touch_cell(press[0], press[1])
+        hit = self.frame.targets.get(cell) if cell else None
+        if hit is not None:
+            self.view.selected = self.atlas.add(self.dim, hit)
+            self.tell(u'已标记 %d %d %d' % tuple(hit))
+            self.overlay_time = 0
+            self.UpdateScreen(False)
+        else:
+            self.tell(u'未知区域，尚无落点')
 
     def invalidate(self):
         self.key = self.job = self.frame = None
@@ -380,7 +427,14 @@ class MapHUD(api.GetScreenNodeCls()):
     def action(self,args):
         a = (args.get('AddTouchEventParams') or {}).get('action') or args['ButtonPath'].split('/')[-1]
         if a in TABS:
-            self.select_page(TABS.index(a))
+            self.select_page(TABS.index(a), True)
+            return
+        if a=='tools':
+            if self.big:
+                self.drawer_open = not getattr(self, 'drawer_open', False)
+                self._vis_state = None
+                self.sync_controls_visibility()
+                self.UpdateScreen(False)
             return
         if a=='open':
             if not self.sys.full:
@@ -463,8 +517,11 @@ class MapHUD(api.GetScreenNodeCls()):
                 if self.pending==tuple(pins[v.selected]) and time.time()<self.notice_time:
                     if getattr(self.sys,'destination',None)==pins[v.selected]:
                         self.sys.navigate(None)
-                    self.atlas.names.pop(self.atlas.pin_key(pins[v.selected]),None)
-                    self.atlas.colors.pop(self.atlas.pin_key(pins[v.selected]),None)
+                    old_key = self.atlas.pin_key(pins[v.selected])
+                    self.atlas.names.pop(old_key,None)
+                    self.atlas.colors.pop(old_key,None)
+                    self.atlas.initials.pop(old_key,None)
+                    self.atlas.hidden.discard(old_key)
                     pins.pop(v.selected)
                     v.selected = None
                     self.tell('已删除')
@@ -502,7 +559,8 @@ class MapHUD(api.GetScreenNodeCls()):
                         if self.share_pending==key and now<self.share_time:
                             v.selected = self.atlas.add(
                                 self.dim,(shared['x'],yy,shared['z']),
-                                name=shared['name'],color_index=shared['palette'])
+                                name=shared['name'],color_index=shared['palette'],
+                                initials=shared['initials'])
                             v.follow((shared['x'],yy,shared['z']))
                             v.track = False
                             self.share_pending = None
@@ -514,6 +572,18 @@ class MapHUD(api.GetScreenNodeCls()):
                                       else u'Y=%d'%yy)
                             self.tell(u'预览：%s  %d %d %d  %s；再点粘贴确认'%(
                                 shared['name'],shared['x'],yy,shared['z'],height))
+        elif a=='hide':
+            if v.selected is not None and 0<=v.selected<len(pins) and pins[v.selected][0]==self.dim:
+                pin = pins[v.selected]
+                shown = not self.atlas.visible(pin)
+                self.atlas.set_visible(pin, shown)
+                self.label('/hide/title', u'显示' if not shown else u'隐藏')
+                self.tell(u'路标已显示' if shown else u'路标已隐藏')
+                self.overlay_time = 0
+                if self.big:
+                    self.UpdateScreen(False)
+            else:
+                self.tell(u'请先选择路标')
         elif a=='share':
             if v.selected is not None and 0<=v.selected<len(pins) and pins[v.selected][0]==self.dim:
                 pin = pins[v.selected]
@@ -573,6 +643,9 @@ class MapHUD(api.GetScreenNodeCls()):
                 self.UpdateScreen(False)
 
     def pin_initials(self,pin,idx):
+        stored = self.atlas.stored_initials(pin)
+        if stored:
+            return stored
         name = self.atlas.name(pin)
         if not name:
             return str(idx+1)
@@ -630,7 +703,7 @@ class MapHUD(api.GetScreenNodeCls()):
             self.overlay_time = 0
             try:
                 self.detail.reset(True)
-                self.label('/map/status','RETRY %d'%self.failures)
+                self.label('/status','RETRY %d'%self.failures)
             except Exception:
                 pass
 
@@ -685,6 +758,7 @@ class MapHUD(api.GetScreenNodeCls()):
             self.overlay_time=now+.12
             try:
                 self.overlay(me,foot,now)
+                self.poll_long_press(now)
             except Exception as err:
                 if not self.overlay_error:
                     print('[DioramaCN] overlay unavailable %r'%err)
@@ -896,22 +970,28 @@ class MapHUD(api.GetScreenNodeCls()):
                       'deep_ocean':'深海','ocean':'海洋','taiga':'针叶林','desert':'沙漠',
                       'savanna':'热带草原','swamp':'沼泽','jungle':'丛林'}.get(zone,zone[:15])
                 status='%s    %s'%(zone,'实时' if status=='LIVE' else status)
-        self.label('/map/status',('%s %s %s'%(compass,xyz,status)).strip())
+        self.label('/status',('%s %s %s'%(compass,xyz,status)).strip())
         if self.big:
             layer={0:'主世界',1:'下界',2:'末地'}.get(self.dim,'D%d'%self.dim)
             if self.frame.scene.cut is not None:
-                layer+='  Y=%d'%self.frame.scene.cut
+                layer+=' 洞穴 Y=%d'%self.frame.scene.cut
+            elif self.dim==1:
+                layer+=' 顶视'
+            else:
+                layer+=' 地表'
             p = self.target()
-            aim='跟随玩家' if v.track else ('中心 %d %d %d'%p if p else '未探索')
-            text='%s    %g x %g    %s'%(layer,v.w*SCALES[v.zoom],v.h*SCALES[v.zoom],aim)
+            aim='跟随' if v.track else ('中心 %d %d %d'%p if p else '未探索')
+            text='%s    %s    %s'%(layer,xyz,aim)
             if v.selected is not None and v.selected<len(self.atlas.pins):
                 pin = self.atlas.pins[v.selected]
                 title = self.atlas.name(pin)
                 if title:
                     text = u'%s  %d %d %d'%((title,)+tuple(pin[1:4]))
             self.label('/info',self.notice if now<self.notice_time else text)
-            self.label('/mode/title',('自动 · '+('洞穴' if self.frame.scene.cut is not None else '地表'),
-                                        '地表模式','洞穴模式')[self.opt['mode']])
+            mode_text = '自动' if self.opt['mode']==0 else ('地表' if self.opt['mode']==1 else '洞穴')
+            self.label('/mode/title',mode_text)
+            if v.selected is not None and 0<=v.selected<len(self.atlas.pins) and self.atlas.pins[v.selected][0]==self.dim:
+                self.label('/hide/title',u'隐藏' if self.atlas.visible(self.atlas.pins[v.selected]) else u'显示')
             if self.switches.get('cross')!=v.track:
                 self.ctrl('/map/cross').SetVisible(not v.track)
                 self.switches['cross']=v.track
@@ -962,7 +1042,7 @@ class MapHUD(api.GetScreenNodeCls()):
         if self.opt['pins']:
             raw_pins = []
             for idx, p in enumerate(self.atlas.pins):
-                if p[0] != self.dim:
+                if p[0] != self.dim or not self.atlas.visible(p):
                     continue
                 x, y, size, clamped, angle = pin_position(v, p[1:4], self.unit, self.big)
                 rgb = self.atlas.color(p)

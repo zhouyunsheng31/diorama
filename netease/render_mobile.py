@@ -55,7 +55,13 @@ def render(run,path):
                 dr=ImageDraw.Draw(canvas)
                 ft=font(round(9.8*S*spec.get('font_scale_factor',1)))
                 a,b,c,d=dr.textbbox((0,0),text,font=ft)
-                start=(x+(w-c-a)//2,y+(h-d-b)//2)
+                align=spec.get('text_alignment','center')
+                if align=='left':
+                    start=(x+2,y+(h-d-b)//2)
+                elif align=='right':
+                    start=(x+w-c-2,y+(h-d-b)//2)
+                else:
+                    start=(x+(w-c-a)//2,y+(h-d-b)//2)
                 dr.text((start[0]+1,start[1]+2),text,font=ft,fill='#081722')
                 dr.text(start,text,font=ft,fill=color)
         stack=[]

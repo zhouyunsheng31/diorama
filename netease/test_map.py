@@ -91,7 +91,9 @@ class Tests(unittest.TestCase):
             ui=json.loads(z.read('resource_pack/ui/diorama_cn.json'))
             controls=ui['MapHUD']['controls'][0]['root']['controls'][0]['map']['controls']
             names=set(k for row in controls for k in row)
-            self.assertTrue({'back','viewport','needle','detail','status'}.issubset(names))
+            self.assertTrue({'back','viewport','needle','detail'}.issubset(names))
+            root_names=set(k for row in ui['MapHUD']['controls'][0]['root']['controls'] for k in row)
+            self.assertIn('status',root_names)
             for path in z.namelist():
                 if path.endswith('.py'):
                     compile(z.read(path),path,'exec')

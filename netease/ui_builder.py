@@ -5,6 +5,7 @@ _PACK = os.path.join(os.path.dirname(os.path.abspath(__file__)),'behavior_pack')
 if _PACK not in sys.path:
     sys.path.insert(0,_PACK)
 from DioramaScripts.atlas import PALETTE
+from DioramaScripts.layout import Layout, TOP_BAR, BOTTOM_BAR
 
 TEX = 'textures/ui/diorama_white' 
 INK = [.047,.092,.13]
@@ -12,15 +13,17 @@ PANEL = [.076,.15,.19]
 TEAL = [.09,.54,.52]
 GOLD = [1,.795,.38]
 PALE = [.76,.88,.88]
-BUTTONS = [('close','返回'),('home','居中'),('plus','+ 放大'),('minus','- 缩小'),
+BAR = [0,0,0]
+BUTTONS = [('close','返回'),('home','居中'),('plus','+'),('minus','-'),
            ('west','西'),('east','东'),('north','北'),('south','南'),
-           ('mode','自动'),('quality','纹理'),('up','层 +4'),('down','层 -4'),
+           ('mode','自动'),('quality','纹理'),('up','层+'),('down','层-'),
            ('pin','新建'),('next','下一个'),('delete','删除'),('copy','复制'),
            ('grid','区块'),('night','昼夜'),('radar','雷达'),('pins','路标'),
            ('fog','雾效'),('shade','光影'),('danger','暗区'),('hud','小图'),
            ('slime','史莱姆'),('mark','导航'),('paste','粘贴'),('tp','传送指令'),
            ('share','分享码'),('hd','原画'),('radarPlayers','玩家'),('radarHostile','敌对'),
            ('radarNeutral','中立'),('radarPassive','被动'),('radarRange','高度'),
+           ('hide','隐藏'),('tools','工具'),('rename','保存名称'),
            ('viewtab','地图'),('pintab','路标'),('layertab','图层')] + [('color%d'%i,'') for i in range(16)]
 
 
@@ -32,16 +35,21 @@ def node(kind,size,pos=(0,0),**kw):
                 anchor_to='top_left',**kw)
 
 
-def label(text,w,h,x=0,y=0,scale=.85,layer=8,**kw):
+def label(text,w,h,x=0,y=0,scale=.85,layer=8,align='center',**kw):
     return node('label',(w,h),(x,y),text=text,layer=layer,shadow=True,
-                font_scale_factor=scale,text_alignment='center',**kw)
+                font_scale_factor=scale,text_alignment=align,**kw)
 
 
-def rect(x,y,w,h,color,layer=0):
-    return node('image',(w,h),(x,y),texture=TEX,color=color,layer=layer)
+def rect(x,y,w,h,color,layer=0,alpha=1,visible=True):
+    extra={}
+    if alpha!=1:
+        extra['alpha']=alpha
+    if not visible:
+        extra['visible']=False
+    return node('image',(w,h),(x,y),texture=TEX,color=color,layer=layer,**extra)
 
 
-def button(text,x,y,w,h,accent=False,visible=True,switch=False):
+def button(text,x,y,w,h,accent=False,visible=True,switch=False,layer=12):
     states = []
     base = TEAL if accent else [.20,.34,.41]
     for key,color in [('default',base),('hover',[.22,.58,.60]),('pressed',[.07,.35,.38])]:
@@ -50,8 +58,8 @@ def button(text,x,y,w,h,accent=False,visible=True,switch=False):
     if switch:
         states.append({'on':rect(1,1,2,h-3,GOLD,3)})
     # Labels are vertically anchored by their actual text line, not the button height.
-    states.append({'title':label(text,w,10,0,(h-10)//2,scale=.85)})
-    return node('button',(w,h),(x,y),controls=states,layer=12,visible=visible,
+    states.append({'title':label(text,w,10,0,(h-10)//2,scale=.78)})
+    return node('button',(w,h),(x,y),controls=states,layer=layer,visible=visible,
                 default_control='default',hover_control='hover',pressed_control='pressed',
                 button_mappings=[{'from_button_id':k,'to_button_id':'button.diorama',
                                   'mapping_type':'pressed'} for k in ('button.menu_select','button.menu_ok')])
@@ -79,51 +87,67 @@ def swatch(rgb,x,y,w=8,h=8):
                 {'t':rect(0,0,w,1,[1,1,1],1)},{'b':rect(0,h-1,w,1,[1,1,1],1)},
                 {'l':rect(0,0,1,h,[1,1,1],1)},{'r':rect(w-1,0,1,h,[1,1,1],1)}])},
             {'title':label('',w,8,0,0,scale=.5)}]
-    return node('button',(w,h),(x,y),controls=states,layer=12,visible=False,
+    return node('button',(w,h),(x,y),controls=states,layer=42,visible=False,
                 default_control='default',hover_control='hover',pressed_control='pressed',
                 button_mappings=[{'from_button_id':k,'to_button_id':'button.diorama',
                                   'mapping_type':'pressed'} for k in ('button.menu_select','button.menu_ok')])
 
 
-def sidebar(children):
+def quick_strip(children,L):
     names=dict(BUTTONS)
-    def add(key,x,y,w,h=19,page=0,accent=False,switch=False):
-        children.append({key:button(names[key],x,y,w,h,accent,page==0,switch)})
-    children.extend([{'rail':rect(266,4,98,214,PANEL)},
-                     {'title':label('方寸世界',59,13,268,9,1.10,color=GOLD)},
-                     {'divider':rect(270,49,90,1,[.22,.38,.41])}])
-    add('close',329,7,32,17)
+    x,w=L.quick_x,L.quick_w
+    y=L.map_y+3
+    for key in ('plus','minus','home','mode','up','down','tools'):
+        children.append({key:button(names[key],x,y,w,18,accent=key in ('home','tools'),
+                                    layer=44)})
+        y+=20
+
+
+def drawer(children,L):
+    names=dict(BUTTONS)
+    dx,dy,dw,dh=L.drawer_x,L.drawer_y,L.drawer_w,L.drawer_h
+    ix,iw=dx+4,dw-8
+    children.append({'drawerbg':rect(dx,dy,dw,dh,[.035,.065,.085],layer=40,alpha=.94,visible=False)})
     for i,key in enumerate(('viewtab','pintab','layertab')):
-        add(key,269+31*i,28,30,18,switch=True)
-    for key,x,y in [('west',0,1),('north',1,0),('east',2,1),('south',1,2),('home',1,1)]:
-        add(key,269+31*x,78+20*y,30,19,accent=key=='home')
-    for key,x in [('plus',269),('minus',316)]:
-        add(key,x,54,45,20)
-    add('mode',269,141,92,20,accent=True)
-    for i,key in enumerate(('up','down','quality','hd')):
-        add(key,269+47*(i%2),165+24*(i//2),45,21,switch=i>=2)
-    for i,key in enumerate(('pin','next','mark','delete','copy','paste')):
-        add(key,269+47*(i%2),52+20*(i//2),45,18,1,key=='pin')
-    add('tp',269,112,45,18,1)
-    add('share',316,112,45,18,1)
-    children.append({'namehint':label('路标名称',92,9,269,132,visible=False,color=PALE,scale=.8)})
-    children.append({'namebox':node('edit_box',(92,18),(269,142),layer=10,visible=False,
+        children.append({key:button(names[key],ix+42*i,dy+3,40,18,accent=False,
+                                    visible=False,switch=True,layer=42)})
+    y0=dy+24
+    col1,col2,w=ix,ix+66,58
+    def add(key,x,y,w=w,h=18,page=0,accent=False,switch=False):
+        children.append({key:button(names[key],x,y,w,h,accent,False,switch,layer=42)})
+    # Page 0: view / directions
+    add('west',col1,y0,accent=False)
+    add('east',col2,y0)
+    add('north',col1,y0+20)
+    add('south',col2,y0+20)
+    add('quality',col1,y0+42,switch=True)
+    add('hd',col2,y0+42,switch=True)
+    # Page 1: waypoints
+    for row,(a,b) in enumerate((('pin','next'),('mark','delete'),('copy','paste'),
+                                ('tp','share'),('hide','rename'))):
+        add(a,col1,y0+20*row,accent=(a=='pin'))
+        add(b,col2,y0+20*row)
+    children.append({'namehint':label('路标名称',iw,9,ix,y0+101,scale=.72,align='left',
+                                      visible=False,color=PALE,layer=42)})
+    children.append({'namebox':node('edit_box',(iw,17),(ix,y0+111),layer=42,visible=False,
                      max_length=32,text_box_name='diorama_name',text_control='value',
-                     controls=[{'bg':rect(0,0,92,18,INK)},{'value':label('',89,10,1,4)}])})
-    children.append({'rename':button('保存名称',269,162,92,18,True,False)})
+                     controls=[{'bg':rect(0,0,iw,17,INK)},{'value':label('',iw-4,10,2,3,scale=.72,align='left')}])})
     for i in range(16):
-        children.append({'color%d'%i:swatch(PALETTE[i],296+10*(i%4),180+10*(i//4))})
+        children.append({'color%d'%i:swatch(PALETTE[i],ix+20+10*(i%4),y0+130+9*(i//4))})
+    # Page 2: layers and radar
     rows=(('shade','night'),('radar','pins'),('fog','grid'),('slime','danger'),
           ('hud','radarRange'),('radarPlayers','radarHostile'),('radarNeutral','radarPassive'))
     for row,keys in enumerate(rows):
         for col,key in enumerate(keys):
-            add(key,269+47*col,52+20*row,45,18,2,switch=key!='radarRange')
-    children.append({'legend':label('金色竖线表示开启',94,13,268,195,.77,visible=False,color=GOLD)})
+            add(key,col1 if col==0 else col2,y0+19*row,switch=key!='radarRange')
+    children.append({'legend':label('金色竖线表示开启',iw,12,ix,y0+137,scale=.7,
+                                    align='left',visible=False,color=GOLD,layer=42)})
 
 
 def screen(big):
-    w,h,s = (64,48,4) if big else (40,40,2)
-    a,b = w*s,h*s
+    L=Layout(big)
+    w,h,s=L.view_w,L.view_h,L.unit
+    a,b=w*s,h*s
     cells=[{'back':rect(-2,-2,a+4,b+15,INK)},
            {'keyline':rect(-1,-1,a+2,b+2,[.42,.68,.66])},
            {'ocean':rect(0,0,a,b,PANEL)},
@@ -145,22 +169,29 @@ def screen(big):
                   {'compassS':label('S',10,10,a//2-5,b-9,.75,layer=21,color=[1,1,1])},
                   {'compassW':label('W',10,10,1,b//2-5,.75,layer=21,color=[1,1,1])},
                   {'compassE':label('E',10,10,a-11,b//2-5,.75,layer=21,color=[1,1,1])}]
-    cells += [{'needle':node('image',(12,12),texture='textures/ui/diorama_arrow0',layer=20,visible=False)},
-              {'status':label('',a,10,0,b+2,.78 if big else .70,color=PALE)}]
+    cells += [{'needle':node('image',(12,12),texture='textures/ui/diorama_arrow0',layer=20,visible=False)}]
     if big:
         cells.extend([{'cross':label('+',10,10,123,91,visible=False,color=GOLD)},
                       {'drag':button('',0,0,a,b)}])
-    board=node('panel',(a,b+12),(6,6) if big else (4,4),controls=cells)
-    children=[{'map':board}]
+    board=node('panel',(a,b),(L.map_x,L.map_y),controls=cells)
     if big:
-        children.append({'info':label('',256,10,6,210,.8,color=GOLD)})
-        sidebar(children)
-        children.insert(0,{'bg':rect(0,0,368,222,INK)})
-        root=dict(type='panel',size=[368,222],anchor_from='center',anchor_to='center',controls=children)
+        children=[{'bg':rect(0,0,L.root_w,L.root_h,INK,layer=0)},
+                  {'map':board},
+                  {'topbar':rect(0,0,L.root_w,TOP_BAR,BAR,layer=30,alpha=.565)},
+                  {'bottombar':rect(0,L.bottom_y,L.root_w,BOTTOM_BAR,BAR,layer=30,alpha=.565)},
+                  {'info':label('',L.root_w-40,10,4,2,.72,layer=32,align='left',color=[1,1,1])},
+                  {'status':label('',L.root_w-8,10,4,L.bottom_y+2,.72,layer=32,align='left',color=PALE)},
+                  {'close':button('返回',L.root_w-34,1,30,12,layer=33)}]
+        quick_strip(children,L)
+        drawer(children,L)
+        root=dict(type='panel',size=[L.root_w,L.root_h],anchor_from='center',anchor_to='center',
+                  controls=children)
     else:
+        children=[{'map':board},
+                  {'status':label('',a,10,L.map_x,L.map_y+b+2,.70,color=PALE)}]
         children.extend([{'plus':button('+',2,99,22,16)},{'minus':button('-',26,99,22,16)}])
         children.append({'open':button('地图',50,99,36,16,True)})
-        root=dict(type='panel',size=[88,117],anchor_from='top_left',anchor_to='top_left',
+        root=dict(type='panel',size=[L.root_w,L.root_h],anchor_from='top_left',anchor_to='top_left',
                   offset=[4,14],controls=children)
     return dict(type='screen',controls=[{'root':root}],is_modal=big,
                 render_only_when_topmost=False,should_steal_mouse=big)

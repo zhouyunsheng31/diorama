@@ -40,6 +40,30 @@ def clean_label(text, limit=32):
     return u''.join(out).strip()[:limit]
 
 
+def clean_initials(text, limit=2):
+    if isinstance(text,bytes):
+        text = text.decode('utf8','ignore')
+    if not isinstance(text,str):
+        return ''
+    out = []
+    skip = False
+    for ch in text:
+        if skip:
+            skip = False
+            continue
+        if ch == u'\u00a7':
+            skip = True
+            continue
+        code = ord(ch)
+        if code < 32 or code == 127:
+            continue
+        if ch.isalnum():
+            out.append(ch.upper())
+            if len(out) >= limit:
+                break
+    return u''.join(out)
+
+
 def number(n):
     return ('m%d' % -n) if n < 0 else str(n)
 
@@ -68,6 +92,19 @@ class Atlas(object):
         self.colors = raw.get('colors',{})
         if not isinstance(self.colors,dict):
             self.colors = {}
+        self.initials = {}
+        raw_initials = raw.get('initials',{})
+        if isinstance(raw_initials,dict):
+            for key,value in raw_initials.items():
+                text = clean_initials(value)
+                if isinstance(key,str) and text:
+                    self.initials[key] = text
+        self.hidden = set()
+        raw_hidden = raw.get('hidden',[])
+        if isinstance(raw_hidden,(list,tuple,set)):
+            for key in raw_hidden:
+                if isinstance(key,str) and key:
+                    self.hidden.add(key)
         settings = raw.get('options', {})
         if isinstance(settings, dict):
             for k in DEFAULT:
@@ -114,7 +151,9 @@ class Atlas(object):
         return False
 
     def state(self):
-        return self.save('diorama3_state', dict(options=self.options, pins=self.pins, names=self.names, colors=self.colors, stream=1))
+        return self.save('diorama3_state', dict(options=self.options, pins=self.pins, names=self.names,
+                                               colors=self.colors, initials=self.initials,
+                                               hidden=sorted(self.hidden), stream=1))
 
     def pin_key(self,pin):
         return '_'.join(number(n) for n in pin)
@@ -132,6 +171,20 @@ class Atlas(object):
     def color(self,pin):
         return PALETTE[self.color_index(pin)]
 
+    def stored_initials(self,pin):
+        return self.initials.get(self.pin_key(pin),'')
+
+    def visible(self,pin):
+        return self.pin_key(pin) not in self.hidden
+
+    def set_visible(self,pin,visible):
+        key = self.pin_key(pin)
+        if visible:
+            self.hidden.discard(key)
+        else:
+            self.hidden.add(key)
+        return self.state()
+
     def rename(self,pin,name):
         name = clean_label(name)
         key = self.pin_key(pin)
@@ -141,16 +194,20 @@ class Atlas(object):
             self.names.pop(key,None)
         return self.state()
 
-    def add(self, dim, pos, death=False, name=None, color_index=None):
+    def add(self, dim, pos, death=False, name=None, color_index=None, initials=None):
         pin = [dim]+list(coordinate(pos))+[int(death)]
         if death:
             deaths = [p for p in self.pins if p[4]]
             for prev in deaths[:max(0,len(deaths)-2)]:
-                self.names.pop(self.pin_key(prev),None)
-                self.colors.pop(self.pin_key(prev),None)
+                pkey = self.pin_key(prev)
+                self.names.pop(pkey,None)
+                self.colors.pop(pkey,None)
+                self.initials.pop(pkey,None)
+                self.hidden.discard(pkey)
                 self.pins.remove(prev)
         key = self.pin_key(pin)
         valid_color = isinstance(color_index,int) and not isinstance(color_index,bool) and 0<=color_index<len(PALETTE)
+        shorthand = clean_initials(initials) if initials is not None else ''
         if pin not in self.pins:
             self.pins.append(pin)
             if name is not None:
@@ -165,6 +222,8 @@ class Atlas(object):
                 self.colors[key] = color_index
             elif key not in self.colors:
                 self.colors[key] = 11 if death else random.randrange(9)
+            if shorthand:
+                self.initials[key] = shorthand
         else:
             if name is not None:
                 title = clean_label(name)
@@ -172,6 +231,9 @@ class Atlas(object):
                     self.names[key] = title
             if valid_color:
                 self.colors[key] = color_index
+            if shorthand:
+                self.initials[key] = shorthand
+            self.hidden.discard(key)
         self.state()
         return self.pins.index(pin)
 

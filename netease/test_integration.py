@@ -279,7 +279,7 @@ class Integration(unittest.TestCase):
         self.render()
         self.click('layertab')
         h.overlay('me',(0,10,0),100)
-        label=self.widgets['/root/map/status'].text
+        label=self.widgets['/root/status'].text
         self.assertIn('1.21.130',label)
         self.assertIn('HD',label)
         self.assertIn('0.6.0',label)

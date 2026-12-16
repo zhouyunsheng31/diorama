@@ -265,20 +265,55 @@ class Mobile(unittest.TestCase):
             for child in spec.get('controls',[]):
                 for v in child.values():check(v)
         for key in ('WorldMap','MapHUD','surface','cell'):check(defs[key])
-        t=self.t
-        h=t.open('WorldMap')
+        from DioramaScripts.layout import Layout
+        L=Layout(True)
         root=defs['WorldMap']['controls'][0]['root']
         children={k:n for row in root['controls'] for k,n in row.items()}
+        self.assertEqual(root['size'],[L.root_w,L.root_h])
+        map_pos=children['map']['offset']
+        self.assertEqual(map_pos,[L.map_x,L.map_y])
+        self.assertEqual(children['map']['size'],[L.map_w,L.map_h])
+        # Full-width translucent black bars and a right-side quick strip.
+        for key,y in (('topbar',0),('bottombar',L.bottom_y)):
+            bar=children[key]
+            self.assertEqual(bar['size'],[L.root_w,14])
+            self.assertEqual(bar['offset'],[0,y])
+            self.assertEqual(bar['color'],[0,0,0])
+            self.assertEqual(bar['alpha'],.565)
+        for key in ('plus','minus','home','mode','up','down','tools'):
+            self.assertIn(key,children)
+            x,y=children[key]['offset']
+            self.assertTrue(x>=L.map_x+L.map_w and x+children[key]['size'][0]<=L.root_w)
+        t=self.t
+        h=t.open('WorldMap')
+        # Drawer starts closed; the tools button toggles it.
+        self.assertFalse(h.drawer_open)
+        for key in ('viewtab','pintab','layertab','drawerbg','pin','west'):
+            self.assertFalse(h.ctrl('/'+key).visible,key)
+        t.click('tools')
+        self.assertTrue(h.drawer_open)
+        self.assertTrue(h.ctrl('/drawerbg').visible)
+        self.assertTrue(h.ctrl('/viewtab').visible)
+        self.assertTrue(h.ctrl('/west').visible)
+        self.assertFalse(h.ctrl('/pin').visible)
         for i,tab in enumerate(t.client.TABS):
             t.click(tab)
+            self.assertEqual(h.page,i)
             occupied=set()
-            for k in t.client.TABS+('close',)+t.client.PAGES[i]:
+            allowed=set(t.client.TABS[i:i+1]) | {'drawerbg'} | set(t.client.PAGES[i])
+            for k in t.client.PAGES[i]:
                 n=children[k]
                 x,y=n['offset']
                 w,height=n['size']
-                self.assertTrue(266<=x and x+w<=368 and 0<=y and y+height<=222)
+                self.assertTrue(L.drawer_x<=x and x+w<=L.drawer_x+L.drawer_w,k)
+                self.assertTrue(L.drawer_y<=y and y+height<=L.drawer_y+L.drawer_h,k)
                 rect={(a,b) for a in range(x,x+w) for b in range(y,y+height)}
                 self.assertFalse(rect & occupied,k)
                 occupied.update(rect)
-                self.assertTrue(h.ctrl('/'+k).visible)
+                self.assertTrue(h.ctrl('/'+k).visible,k)
+            for j,other in enumerate(t.client.TABS):
+                self.assertEqual(h.ctrl('/'+other+'/on').visible,i==j)
             self.assertTrue(h.ctrl('/'+tab+'/on').visible)
+        t.click('tools')
+        self.assertFalse(h.drawer_open)
+        self.assertFalse(h.ctrl('/drawerbg').visible)
