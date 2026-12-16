@@ -124,6 +124,7 @@ class Widget:
     def SetTextColor(self,c): self.color=c
     def SetSprite(self,s): self.sprite=s
     def SetSpriteColor(self,c): self.color=c
+    def SetLayer(self,layer,*args): self.layer=layer
 
 
 def controls(spec):
@@ -197,7 +198,7 @@ class Integration(unittest.TestCase):
         hud=self.open('MapHUD')
         self.render()
         self.assertEqual(self.painted(hud),1600)
-        self.assertEqual(self.widgets['/root/map/face1'].sprite,'textures/ui/diorama_face_zombie')
+        self.assertEqual(self.widgets['/root/map/face0'].sprite,'textures/ui/diorama_face_zombie')
         self.click('open')
         self.render()
         self.assertEqual(self.painted(self.screen),3072)

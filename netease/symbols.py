@@ -100,6 +100,56 @@ def pointer(index):
     return png(rows)
 
 
+def pin_arrow(index):
+    """16x16 waypoint edge pointer for eight screen angles (0 points right)."""
+    from math import pi,sin,cos,radians
+    angle=index*pi/4
+    dx,dy=cos(angle),sin(angle)
+    px,py=-dy,dx
+    def inside(x,y,tip,back,wide):
+        ax,ay=dx*tip,dy*tip
+        bx,by=-dx*back+px*wide,-dy*back+py*wide
+        cx,cy=-dx*back-px*wide,-dy*back-py*wide
+        d1=(x-bx)*(ay-by)-(ax-bx)*(y-by)
+        d2=(x-cx)*(by-cy)-(bx-cx)*(y-cy)
+        d3=(x-ax)*(cy-ay)-(cx-ax)*(y-ay)
+        neg=(d1<0) or (d2<0) or (d3<0)
+        pos=(d1>0) or (d2>0) or (d3>0)
+        return not (neg and pos)
+    rows=[]
+    ss=3
+    for j in range(16):
+        row=[]
+        for i in range(16):
+            acc=[0,0,0]; cov=0; outline=0
+            for sy in range(ss):
+                for sx in range(ss):
+                    x=(i+(sx+.5)/ss)-7.5
+                    y=(j+(sy+.5)/ss)-7.5
+                    if inside(x,y,6.3,2.9,4.1):
+                        cov+=1
+                        if inside(x,y,5.0,2.0,2.8):
+                            acc[0]+=255;acc[1]+=255;acc[2]+=255
+                        else:
+                            outline+=1
+                    else:
+                        pass
+            if cov:
+                if outline and outline==cov:
+                    row.append((16,20,24,235))
+                else:
+                    o=outline
+                    w=cov-o
+                    r=(16*o+255*w)//cov
+                    g=(20*o+255*w)//cov
+                    b=(24*o+255*w)//cov
+                    row.append((r,g,b,int(255*cov/(ss*ss))))
+            else:
+                row.append((0,0,0,0))
+        rows.append(row)
+    return png(rows)
+
+
 def relief():
     def tone(x,y):
         if y==19 or x==47:return 118

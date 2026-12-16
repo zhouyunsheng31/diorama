@@ -6,7 +6,10 @@ from DioramaScripts.renderer import S, C, project
 LEVELS = (1, 4, 16, 64, 256)
 SCALES = (0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256)
 DEFAULT = dict(hd=1,quality=1, slime=0, radar=1, mode=0, grid=0, night=0, zoom=2, hud=1,
-               pins=1, fog=1, shade=1, danger=0)
+               pins=1, fog=1, shade=1, danger=0,
+               radarPlayers=1, radarHostile=1, radarNeutral=1, radarPassive=1, radarRangeIndex=1)
+# Vertical radar range steps, in blocks (original Settings.RANGES).
+RADAR_RANGES = (16, 32, 64, 128)
 # Original Diorama waypoint palette (RGB), plus death grey at index 11.
 PALETTE = ((229,72,77),(247,107,21),(255,197,61),(70,167,88),(18,165,148),(0,144,255),
            (62,99,221),(142,78,198),(214,64,159),(255,255,255),(176,180,186),(96,100,108),
@@ -45,7 +48,14 @@ class Atlas(object):
         if isinstance(settings, dict):
             for k in DEFAULT:
                 val = settings.get(k)
-                limit = len(SCALES)-1 if k == 'zoom' else (2 if k == 'mode' else 1)
+                if k == 'zoom':
+                    limit = len(SCALES)-1
+                elif k == 'mode':
+                    limit = 2
+                elif k == 'radarRangeIndex':
+                    limit = len(RADAR_RANGES)-1
+                else:
+                    limit = 1
                 if isinstance(val, int) and 0 <= val <= limit:
                     self.options[k] = val
         # In 0.5 the opt-in was full-screen only, and the default 'off'

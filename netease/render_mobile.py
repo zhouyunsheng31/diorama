@@ -26,7 +26,7 @@ def render(run,path):
         ctrl=run.widgets[key]
         if not ctrl.__dict__.get('visible',spec.get('visible',True)):
             return
-        w,h=[round(S*a) for a in spec['size']]
+        w,h=[round(S*a) for a in getattr(ctrl,'size',spec['size'])]
         if key!='/root':
             dx,dy=getattr(ctrl,'pos',spec.get('offset',(0,0)))
             x+=round(dx*S)
@@ -63,7 +63,8 @@ def render(run,path):
                 if title in ('hover','pressed'):continue
                 k,_,base=title.partition('@')
                 if base: sub=dict(layout[base.split('.')[-1]],**sub)
-                stack.append((sub.get('layer',0),k,sub))
+                child=run.widgets.get(key+'/'+k)
+                stack.append((getattr(child,'layer',sub.get('layer',0)),k,sub))
         for _,k,sub in sorted(stack,key=lambda e:e[0]):
             visit(sub,key+'/'+k,canvas,x,y,clip)
     root=layout['WorldMap' if run.screen.big else 'MapHUD']['controls'][0]['root']

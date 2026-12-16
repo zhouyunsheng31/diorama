@@ -1,6 +1,6 @@
 """Build a paired NetEase development pack with no third-party dependencies."""
 import json, zipfile
-from symbols import FACES, png, symbol, terrain, pointer, relief, face_textures
+from symbols import FACES, png, symbol, terrain, pointer, pin_arrow, relief, face_textures
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 NAME = 'DioramaCN-0.6.0.zip'
@@ -26,6 +26,7 @@ def build():
         out.writestr('resource_pack/textures/ui/diorama_button.png',relief())
         for i in range(8):
             out.writestr('resource_pack/textures/ui/diorama_arrow%d.png'%i,pointer(i))
+            out.writestr('resource_pack/textures/ui/diorama_pinarrow%d.png'%i,pin_arrow(i))
         for key in FACES:
             out.writestr('resource_pack/textures/ui/diorama_'+key+'.png',symbol(key))
         for name,data in face_textures().items():

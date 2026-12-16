@@ -58,6 +58,40 @@ def mob_face(name):
     key = MOB_ALIASES.get(name, name)
     return key if key in MOB_FACE_KEYS else None
 
+def clean_name(value):
+    """Player/entity display name without formatting codes or control characters."""
+    if isinstance(value, bytes):
+        value = value.decode('utf8', 'ignore')
+    if not isinstance(value, str):
+        return ''
+    out = []
+    skip = False
+    for ch in value:
+        if skip:
+            skip = False
+            continue
+        if ch == u'\u00a7':
+            skip = True
+            continue
+        code = ord(ch)
+        if code < 32 or code == 127:
+            continue
+        out.append(ch)
+    return u''.join(out).strip()
+
+
+def radar_bounds(view, foot, rng):
+    """Bounded world AABB covering the screen projection and the vertical range."""
+    scale = SCALES[view.zoom]
+    halfx = max(32.0, min(192.0, view.w*scale/2.0 + 4))
+    halfz = max(32.0, min(192.0, (view.h*scale/2.0 + rng*C)/S + 4))
+    cx = view.u
+    cz = (view.v + foot[1]*C)/S
+    start = (int(floor(cx-halfx)), int(floor(foot[1]-rng-4)), int(floor(cz-halfz)))
+    end = (int(floor(cx+halfx))+1, int(floor(foot[1]+rng+4))+1, int(floor(cz+halfz))+1)
+    return start, end
+
+
 def icon_pos(view,pos):
     x,y = view.screen(pos)
     if 0<=x<view.w and 0<=y<view.h:

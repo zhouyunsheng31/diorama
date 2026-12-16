@@ -12,7 +12,9 @@ BUTTONS = [('close','返回'),('home','居中'),('plus','+ 放大'),('minus','- 
            ('grid','区块'),('night','昼夜'),('radar','雷达'),('pins','路标'),
            ('fog','雾效'),('shade','光影'),('danger','暗区'),('hud','小图'),
            ('slime','史莱姆'),('mark','导航'),('paste','粘贴'),('tp','复制传送指令'),
-           ('hd','原画'),('viewtab','地图'),('pintab','路标'),('layertab','图层')]
+           ('hd','原画'),('radarPlayers','玩家'),('radarHostile','敌对'),
+           ('radarNeutral','中立'),('radarPassive','被动'),('radarRange','高度'),
+           ('viewtab','地图'),('pintab','路标'),('layertab','图层')]
 
 
 def node(kind,size,pos=(0,0),**kw):
@@ -23,8 +25,8 @@ def node(kind,size,pos=(0,0),**kw):
                 anchor_to='top_left',**kw)
 
 
-def label(text,w,h,x=0,y=0,scale=.85,**kw):
-    return node('label',(w,h),(x,y),text=text,layer=8,shadow=True,
+def label(text,w,h,x=0,y=0,scale=.85,layer=8,**kw):
+    return node('label',(w,h),(x,y),text=text,layer=layer,shadow=True,
                 font_scale_factor=scale,text_alignment='center',**kw)
 
 
@@ -85,10 +87,12 @@ def sidebar(children):
                      controls=[{'bg':rect(0,0,92,21,INK)},{'value':label('',89,11,1,5)}])})
     children.append({'namehint':label('路标名称',92,11,269,149,visible=False,color=PALE)})
     children.append({'rename':button('保存名称',269,187,92,22,True,False)})
-    for i,key in enumerate(('shade','night','radar','pins','fog','grid','slime','danger')):
-        add(key,269+47*(i%2),54+25*(i//2),45,22,2,switch=True)
-    add('hud',269,154,92,22,2,switch=True)
-    children.append({'legend':label('金色竖线表示开启',94,13,268,189,.77,visible=False,color=GOLD)})
+    rows=(('shade','night'),('radar','pins'),('fog','grid'),('slime','danger'),
+          ('hud','radarRange'),('radarPlayers','radarHostile'),('radarNeutral','radarPassive'))
+    for row,keys in enumerate(rows):
+        for col,key in enumerate(keys):
+            add(key,269+47*col,52+20*row,45,18,2,switch=key!='radarRange')
+    children.append({'legend':label('金色竖线表示开启',94,13,268,195,.77,visible=False,color=GOLD)})
 
 
 def screen(big):
@@ -103,12 +107,19 @@ def screen(big):
     cells += [{'m%d'%i:label('',16,10,visible=False)} for i in range(32)]
     cells += [{'face%d'%i:node('image',(10,10),texture='textures/ui/diorama_dot_passive',
                               layer=7,visible=False)} for i in range(32)]
+    cells += [{'tip%d'%i:node('image',(8,8),texture='textures/ui/diorama_pinarrow0',
+                              layer=8,visible=False)} for i in range(32)]
+    if big:
+        cells += [{'pnamebg%d'%i:node('image',(40,10),texture=TEX,color=[0,0,0],alpha=.565,
+                                      layer=13,visible=False)} for i in range(8)]
+        cells += [{'pname%d'%i:label('',40,10,0,0,.75,layer=14,visible=False,color=[1,1,1])}
+                  for i in range(8)]
     if not big:
-        cells += [{'compassN':label('N',10,10,a//2-5,0,.75,color=[1,.42,.42])},
-                  {'compassS':label('S',10,10,a//2-5,b-9,.75,color=[1,1,1])},
-                  {'compassW':label('W',10,10,1,b//2-5,.75,color=[1,1,1])},
-                  {'compassE':label('E',10,10,a-11,b//2-5,.75,color=[1,1,1])}]
-    cells += [{'needle':node('image',(12,12),texture='textures/ui/diorama_arrow0',layer=10,visible=False)},
+        cells += [{'compassN':label('N',10,10,a//2-5,0,.75,layer=21,color=[1,.42,.42])},
+                  {'compassS':label('S',10,10,a//2-5,b-9,.75,layer=21,color=[1,1,1])},
+                  {'compassW':label('W',10,10,1,b//2-5,.75,layer=21,color=[1,1,1])},
+                  {'compassE':label('E',10,10,a-11,b//2-5,.75,layer=21,color=[1,1,1])}]
+    cells += [{'needle':node('image',(12,12),texture='textures/ui/diorama_arrow0',layer=20,visible=False)},
               {'status':label('',a,10,0,b+2,.78 if big else .70,color=PALE)}]
     if big:
         cells.extend([{'cross':label('+',10,10,123,91,visible=False,color=GOLD)},

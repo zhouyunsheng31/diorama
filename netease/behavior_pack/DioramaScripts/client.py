@@ -11,20 +11,109 @@ except Exception:
 import mod.client.extraClientApi as api
 from DioramaScripts.renderer import project
 from DioramaScripts.stream import Stream
-from DioramaScripts.atlas import Atlas, View, SCALES, coordinate, parse_pin
+from DioramaScripts.atlas import Atlas, View, SCALES, coordinate, parse_pin, RADAR_RANGES
 from DioramaScripts.live import Board, Terrain, LiveFrame
-from DioramaScripts.mapping import layer_info, classify, icon_pos, mob_face
+from DioramaScripts.mapping import layer_info, classify, icon_pos, mob_face, clean_name, radar_bounds
 
 NS = 'DioramaCN'
 ACTIONS = ('close','plus','minus','home','mode','up','down','pin','next','delete',
            'copy','grid','night','quality','radar','pins','fog','shade','danger','hud',
-           'west','east','north','south','slime','mark','paste','tp','rename','hd','viewtab','pintab','layertab')
+           'west','east','north','south','slime','mark','paste','tp','rename','hd',
+           'radarRange','radarPlayers','radarHostile','radarNeutral','radarPassive',
+           'viewtab','pintab','layertab')
 TABS = ('viewtab','pintab','layertab')
 PAGES = (('home','plus','minus','west','east','north','south','mode','quality','hd','up','down'),
          ('pin','next','mark','delete','copy','paste','tp','rename','namehint','namebox'),
-         ('shade','night','radar','pins','fog','grid','slime','danger','hud','legend'))
-SWITCHES = ('quality','hd','shade','night','radar','pins','fog','grid','slime','danger','hud')
+         ('shade','night','radar','pins','fog','grid','slime','danger','hud','radarRange',
+          'radarPlayers','radarHostile','radarNeutral','radarPassive','legend'))
+SWITCHES = ('quality','hd','shade','night','radar','pins','fog','grid','slime','danger','hud',
+            'radarPlayers','radarHostile','radarNeutral','radarPassive')
+RADAR_OPTIONS = {'player':'radarPlayers','hostile':'radarHostile',
+                 'neutral':'radarNeutral','passive':'radarPassive'}
+ICON_LAYERS = {'mob':(7,8), 'pin':(9,10), 'player':(11,12)}
+SCAN_INTERVAL = 0.2
+NAME_SLOTS = 8
 SYSTEM = None
+
+
+def caret_text(dz):
+    return u'\u25b2' if dz > 3 else (u'\u25bc' if dz < -3 else '')
+
+
+def entity_ids(raw):
+    """Accept a list of ids, or an older dict-of-ids return shape."""
+    if isinstance(raw, dict):
+        values = list(raw.values())
+        if values and all(isinstance(v, str) for v in values):
+            return values
+        return [k for k in raw.keys() if isinstance(k, str)]
+    if isinstance(raw, (list, tuple)):
+        return list(raw)
+    return []
+
+
+def choose_icons(mobs, pins, players, selected=None, limit=32):
+    """Pick bounded icons by priority, then order layers mobs, pins, players."""
+    players_sorted = sorted(players, key=lambda r: (r['dist'], r['key']))
+    selected_pins = [p for p in pins if p.get('selected')]
+    other_pins = sorted([p for p in pins if not p.get('selected')],
+                        key=lambda r: (r['dist'], r['key']))
+    hostiles = sorted([m for m in mobs if m['kind'] == 'hostile'],
+                      key=lambda r: (r['dist'], r['key']))
+    rest = sorted([m for m in mobs if m['kind'] != 'hostile'],
+                  key=lambda r: (r['dist'], r['key']))
+    chosen = set()
+    for group in (selected_pins, players_sorted, other_pins, hostiles, rest):
+        for item in group:
+            if len(chosen) >= limit:
+                break
+            chosen.add(id(item))
+    mobs_out = sorted([m for m in mobs if id(m) in chosen],
+                      key=lambda r: (r['dist'], r['key']))
+    pins_out = sorted([p for p in pins if id(p) in chosen],
+                      key=lambda r: (1 if r.get('selected') else 0, r['dist'], r['key']))
+    players_out = sorted([p for p in players if id(p) in chosen],
+                         key=lambda r: (r['dist'], r['key']))
+    return mobs_out + pins_out + players_out
+
+
+def name_width(text):
+    return int(sum(7.5 if ord(ch) > 0x2e80 else 4.2 for ch in text) + 0.999)
+
+
+def fit_name(text, width):
+    if name_width(text) <= width:
+        return text
+    out = ''
+    for ch in text:
+        if name_width(out + ch) > width - 6:
+            break
+        out += ch
+    return (out + u'\u2026') if out else text[:1]
+
+
+def place_labels(candidates, width, height, slots=NAME_SLOTS):
+    """Place non-overlapping name labels, higher priority and nearer first."""
+    placed = []
+    rects = []
+    for item in sorted(candidates, key=lambda c: (c['priority'], c['dist'], c['key'])):
+        if len(placed) >= slots:
+            break
+        text = fit_name(item['text'], width - 12)
+        if not text:
+            continue
+        w = min(width - 4, name_width(text))
+        tx = int(round(item['px'] - w/2.0))
+        ty = int(round(item['py'] + item['below']))
+        tx = max(2, min(width - 2 - w, tx))
+        ty = max(2, min(height - 12, ty))
+        rect = (tx - 2, ty - 1, w + 4, 10)
+        if any(rect[0] < r[0] + r[2] and r[0] < rect[0] + rect[2] and
+               rect[1] < r[1] + r[3] and r[1] < rect[1] + rect[3] for r in rects):
+            continue
+        rects.append(rect)
+        placed.append(dict(item, text=text, w=w, tx=tx, ty=ty))
+    return placed
 
 
 def version_info():
@@ -146,6 +235,12 @@ class MapHUD(api.GetScreenNodeCls()):
         self.failures = 0
         self.icon_state = {}
         self.icon_nodes = {}
+        self.scan = []
+        self.scan_me = self.scan_dim = None
+        self.next_scan = 0
+        self.names_cache = {}
+        self.name_state = {}
+        self.name_nodes = {}
         self.error = False
         self.detail = Stream(self)
         self.edit_counter = 0
@@ -191,6 +286,9 @@ class MapHUD(api.GetScreenNodeCls()):
             if self.switches.get(key)!=on:
                 self.ctrl('/'+key+'/on').SetVisible(on,False)
                 self.switches[key]=on
+        if self.big:
+            rng = RADAR_RANGES[max(0,min(len(RADAR_RANGES)-1,int(self.opt['radarRangeIndex'])))]
+            self.label('/radarRange/title','高度%d'%rng)
 
     def visibility(self):
         # Visibility is a function of current UI state, never render progress.
@@ -358,8 +456,18 @@ class MapHUD(api.GetScreenNodeCls()):
         elif a in ('west','east','north','south'):
             self.pan({'west':-8,'east':8}.get(a,0),{'north':-8,'south':8}.get(a,0))
             return
+        elif a=='radarRange':
+            limit = len(RADAR_RANGES)-1
+            self.opt['radarRangeIndex'] = (self.opt['radarRangeIndex']+1) % (limit+1)
+            self.tell('雷达垂直范围 %d 格'%RADAR_RANGES[self.opt['radarRangeIndex']])
+            self.next_scan = 0
+            if self.big:
+                self.sync_switches()
+                self.UpdateScreen(False)
         elif a in self.opt:
             self.opt[a] = 1-self.opt[a]
+            if a in ('radar','radarPlayers','radarHostile','radarNeutral','radarPassive'):
+                self.next_scan = 0
             if a=='hd' and self.opt[a]:
                 self.opt['quality']=1
                 self.detail.disabled=False
@@ -400,6 +508,7 @@ class MapHUD(api.GetScreenNodeCls()):
             self.board.slots.clear()
             self.board.hud=None
             self.icon_nodes.clear()
+            self.name_nodes.clear()
             self.job=self.frame=None
             self.error=True
 
@@ -437,6 +546,7 @@ class MapHUD(api.GetScreenNodeCls()):
             self.dim=dim
             self.invalidate()
             self.pos=None
+            self.scan=[]; self.scan_dim=None; self.next_scan=0; self.names_cache={}
             self.view.track,self.view.shift,self.view.selected=True,0,None
         if not self.visibility():
             return
@@ -522,6 +632,130 @@ class MapHUD(api.GetScreenNodeCls()):
             self.atlas.flush(1)
             self.save_time=now+.25
 
+    def scan_entity_list(self, me, foot, rng):
+        s = self.sys
+        v = self.view
+        query = getattr(s.game, 'GetEntitiesInSquareArea', None)
+        if callable(query):
+            try:
+                start, end = radar_bounds(v, foot, rng)
+                raw = query(None, start, end)
+                if raw is not None:
+                    return entity_ids(raw)
+            except Exception:
+                pass
+        span = (v.w + v.h) * SCALES[v.zoom]
+        base = min(64, max(32, int(span * .6) + 2))
+        radius = min(128, max(base, rng))
+        try:
+            raw = s.game.GetEntitiesAround(me, radius, {})
+        except Exception:
+            raw = []
+        return entity_ids(raw)
+
+    def scan_radar(self, me, foot, now):
+        opt = self.opt
+        index = max(0, min(len(RADAR_RANGES) - 1, int(opt.get('radarRangeIndex', 1))))
+        rng = RADAR_RANGES[index]
+        ids = self.scan_entity_list(me, foot, rng)
+        records = []
+        seen = set()
+        player_ids = set()
+        for eid in ids:
+            if eid in seen:
+                continue
+            seen.add(eid)
+            if len(seen) > 256:
+                break
+            if eid == me:
+                continue
+            try:
+                p = self.sys.factory.CreatePos(eid).GetFootPos()
+            except Exception:
+                p = None
+            if not p or len(p) < 3:
+                continue
+            if abs(p[1] - foot[1]) > rng:
+                continue
+            try:
+                comp = self.sys.factory.CreateEngineType(eid)
+                name = (comp.GetEngineTypeStr() or '').split(':')[-1]
+                mob = api.GetMinecraftEnum().EntityType.Mob
+                if name != 'player' and ((comp.GetEngineType() or 0) & mob) != mob:
+                    continue
+            except Exception:
+                continue
+            kind = classify(name)
+            if not opt.get(RADAR_OPTIONS.get(kind, ''), 1):
+                continue
+            face = mob_face(name)
+            sprite = ('textures/ui/diorama_face_' + face if face
+                      else 'textures/ui/diorama_dot_' + kind)
+            records.append((eid, tuple(p), kind, sprite))
+            if kind == 'player':
+                player_ids.add(eid)
+        self.scan = records
+        self.scan_dim = self.dim
+        self.next_scan = now + SCAN_INTERVAL
+        if player_ids:
+            self.names_cache = {k: v for k, v in self.names_cache.items() if k in player_ids}
+        else:
+            self.names_cache = {}
+        return records
+
+    def player_label(self, eid, now):
+        entry = self.names_cache.get(eid)
+        if entry and now < entry[1]:
+            return entry[0]
+        name = ''
+        try:
+            maker = getattr(self.sys.factory, 'CreateName', None)
+            if callable(maker):
+                comp = maker(eid)
+                if comp is not None:
+                    getter = getattr(comp, 'GetName', None)
+                    if callable(getter):
+                        name = clean_name(getter())
+        except Exception:
+            name = ''
+        self.names_cache[eid] = (name, now + 2.0)
+        return name
+
+    def update_names(self, placed):
+        refresh = False
+        for n, item in enumerate(placed):
+            state = (item['text'], item['w'], item['tx'], item['ty'], item['alpha'])
+            if self.name_state.get(n) == state:
+                continue
+            if n not in self.name_nodes:
+                self.name_nodes[n] = (self.ctrl('/map/pname%d' % n),
+                                      self.ctrl('/map/pnamebg%d' % n))
+            label_node, bg_node = self.name_nodes[n]
+            text, w, tx, ty, alpha = state
+            if n not in self.name_state:
+                label_node.SetVisible(True, False)
+                bg_node.SetVisible(True, False)
+                refresh = True
+            bg_node.SetSize((w + 4, 10))
+            bg_node.SetPosition((tx - 2, ty - 1))
+            bg_node.asImage().SetSpriteColor((0., 0., 0.))
+            bg_node.SetAlpha(.565 * alpha)
+            label_node.SetSize((w, 10))
+            label_node.SetPosition((tx, ty))
+            label_node.asLabel().SetText(text)
+            label_node.asLabel().SetTextColor((1., 1., 1.))
+            label_node.SetAlpha(alpha)
+            self.name_state[n] = state
+        for n in list(self.name_state):
+            if n < len(placed):
+                continue
+            del self.name_state[n]
+            for node in self.name_nodes[n]:
+                node.SetVisible(False, False)
+            refresh = True
+        if refresh:
+            self.UpdateScreen(False)
+
     def overlay(self,me,foot,now):
         s,v = self.sys,self.view
         rot = s.factory.CreateRot(me).GetRot() or (0,0)
@@ -599,112 +833,182 @@ class MapHUD(api.GetScreenNodeCls()):
             lum = .299*rgb[0] + .587*rgb[1] + .114*rgb[2]
             return (16/255.,20/255.,24/255.) if lum > 160 else (1.,1.,1.)
 
+        def distance(pos):
+            return (pos[0]-foot[0])**2 + (pos[1]-foot[1])**2 + (pos[2]-foot[2])**2
+
+        active = bool(self.opt['radar']) and any(
+            self.opt.get(RADAR_OPTIONS[k], 1) for k in RADAR_OPTIONS)
+        if active:
+            if now >= self.next_scan or self.scan_dim != self.dim:
+                self.scan_radar(me, foot, now)
+        else:
+            if self.scan:
+                self.scan = []
+            if not self.opt['radar']:
+                self.names_cache = {}
+            self.next_scan = 0
+
+        rindex = max(0, min(len(RADAR_RANGES)-1, int(self.opt.get('radarRangeIndex', 1))))
+        rng = RADAR_RANGES[rindex]
         mobs = []
         players = []
-        if self.opt['radar']:
-            span = v.w*SCALES[v.zoom] + v.h*SCALES[v.zoom]
-            radius = max(32,min(64,int(span*.6)+2))
-            entities = s.game.GetEntitiesAround(me,radius,{}) or []
-            for eid in entities[:64]:
-                if eid==me:
+        if active:
+            for eid, pos, kind, sprite in self.scan:
+                if not self.opt.get(RADAR_OPTIONS.get(kind, ''), 1):
                     continue
-                comp = s.factory.CreateEngineType(eid)
-                name = (comp.GetEngineTypeStr() or '').split(':')[-1]
-                mob = api.GetMinecraftEnum().EntityType.Mob
-                if name!='player' and ((comp.GetEngineType() or 0)&mob)!=mob:
+                dz = pos[1] - foot[1]
+                if abs(dz) > rng:
                     continue
-                p = s.factory.CreatePos(eid).GetFootPos()
-                if not p:
+                at = icon_pos(v, pos)
+                if not at:
                     continue
-                dz = p[1]-foot[1]
-                if abs(dz) > 32:
-                    continue
-                kind = classify(name)
-                face = mob_face(name)
-                sprite = ('textures/ui/diorama_face_'+face if face
-                          else 'textures/ui/diorama_dot_'+kind)
-                fade = max(0.,abs(dz)-8)/40.
-                alpha = max(.45,1.-fade)
-                caret = u'\u25b2' if dz>3 else (u'\u25bc' if dz<-3 else '')
-                record = (p,'radar',sprite,(1.,1.,1.),caret,(1.,1.,1.),alpha)
+                fade = max(0., abs(dz)-8)/40.
+                alpha = max(.45, 1.-fade)
+                record = dict(role=('player' if kind=='player' else 'mob'),
+                              kind=kind, key=eid, eid=eid,
+                              at=(at[0]*self.unit, at[1]*self.unit), size=10.0,
+                              clamped=False, sprite=sprite, color=(1., 1., 1.),
+                              text=caret_text(dz), text_color=(1., 1., 1.),
+                              alpha=alpha, tip=None, dist=distance(pos))
                 (players if kind=='player' else mobs).append(record)
         pins = []
         if self.opt['pins']:
-            for idx,p in enumerate(self.atlas.pins):
-                if p[0]!=self.dim:
+            for idx, p in enumerate(self.atlas.pins):
+                if p[0] != self.dim:
+                    continue
+                at = icon_pos(v, p[1:4])
+                if not at:
                     continue
                 rgb = self.atlas.color(p)
                 color = tuple(c/255. for c in rgb)
-                text = u'\u271d' if p[4] else initials(p,idx)
-                pins.append((p[1:4],'pin','textures/ui/diorama_disc',color,
-                             text,label_colour(rgb),1.))
-        icons = mobs + pins + players
-        index = 1
+                text = u'\u271d' if p[4] else initials(p, idx)
+                pins.append(dict(role='pin', kind='pin', key=idx, idx=idx,
+                                 selected=(v.selected == idx),
+                                 at=(at[0]*self.unit, at[1]*self.unit), size=10.0,
+                                 clamped=False, sprite='textures/ui/diorama_disc',
+                                 color=color, text=text, text_color=label_colour(rgb),
+                                 alpha=1.0, tip=None, name=self.atlas.name(p),
+                                 dist=distance(p[1:4])))
+        icons = choose_icons(mobs, pins, players, v.selected, 32)
+        index = 0
         refresh = False
-        for pos,role,sprite_name,sprite_color,text,text_color,alpha in icons:
-            at = icon_pos(v,pos)
-            if not at or index>=32:
-                continue
-            previous=self.icon_state.get(index)
-            state=(role,sprite_name,sprite_color,text,text_color,alpha,at)
-            if previous==state:
+        for icon in icons:
+            role = icon['role']
+            sprite_name = icon['sprite']
+            sprite_color = icon['color']
+            text = icon['text']
+            text_color = icon['text_color']
+            alpha = icon['alpha']
+            at = icon['at']
+            size = icon['size']
+            tip = icon['tip']
+            state = (role, sprite_name, sprite_color, text, text_color, alpha, at, size, tip)
+            previous = self.icon_state.get(index)
+            if previous == state:
                 index += 1
                 continue
             if index not in self.icon_nodes:
-                self.icon_nodes[index]=(self.ctrl('/map/m%d'%index),self.ctrl('/map/face%d'%index))
-            tag,sprite=self.icon_nodes[index]
-            prev_role=previous[0] if previous else None
-            prev_sprite=previous[1] if previous else None
-            prev_sprite_color=previous[2] if previous else None
-            prev_text=previous[3] if previous else None
-            prev_text_color=previous[4] if previous else None
-            prev_alpha=previous[5] if previous else None
-            prev_at=previous[6] if previous else None
-            if sprite_name:
-                if prev_sprite is None:
-                    sprite.SetVisible(True,False)
-                    refresh=True
-                if prev_sprite!=sprite_name:
-                    sprite.asImage().SetSprite(sprite_name)
-                if prev_sprite_color!=sprite_color:
-                    sprite.asImage().SetSpriteColor(sprite_color)
-                if prev_at!=at:
-                    sprite.SetPosition((at[0]*self.unit-5,at[1]*self.unit-5))
-                if prev_alpha!=alpha:
-                    sprite.SetAlpha(alpha)
-            elif prev_sprite is not None:
-                sprite.SetVisible(False,False)
-                refresh=True
+                self.icon_nodes[index] = (self.ctrl('/map/m%d' % index),
+                                           self.ctrl('/map/face%d' % index),
+                                           self.ctrl('/map/tip%d' % index))
+            tag, sprite, tipnode = self.icon_nodes[index]
+            if previous:
+                (prev_role, prev_sprite, prev_sprite_color, prev_text, prev_text_color,
+                 prev_alpha, prev_at, prev_size, prev_tip) = previous
+            else:
+                prev_role = prev_sprite = prev_sprite_color = None
+                prev_text = prev_text_color = prev_alpha = prev_at = prev_size = prev_tip = None
+            if prev_role != role:
+                sprite.SetLayer(ICON_LAYERS[role][0])
+                tag.SetLayer(ICON_LAYERS[role][1])
+                tipnode.SetLayer(ICON_LAYERS[role][0] - 1)
+            if prev_sprite is None:
+                sprite.SetVisible(True, False)
+                refresh = True
+            if prev_sprite != sprite_name:
+                sprite.asImage().SetSprite(sprite_name)
+            if prev_sprite_color != sprite_color:
+                sprite.asImage().SetSpriteColor(sprite_color)
+            if prev_size != size:
+                sprite.SetSize((size, size))
+            if prev_at != at or prev_size != size:
+                sprite.SetPosition((at[0]-size/2.0, at[1]-size/2.0))
+            if prev_alpha != alpha:
+                sprite.SetAlpha(alpha)
             if text:
-                if prev_text is None:
-                    tag.SetVisible(True,False)
-                    refresh=True
-                if prev_text!=text:
+                if not prev_text:
+                    tag.SetVisible(True, False)
+                    refresh = True
+                if prev_text != text:
                     tag.asLabel().SetText(text)
-                if prev_text_color!=text_color:
+                if prev_text_color != text_color:
                     tag.asLabel().SetTextColor(text_color)
-                if prev_at!=at or prev_role!=role or prev_text!=text:
-                    if role=='pin':
-                        tag.SetPosition((at[0]*self.unit-8,at[1]*self.unit-5))
+                if prev_at != at or prev_role != role or prev_size != size or prev_text != text:
+                    if role == 'pin':
+                        tag.SetPosition((at[0]-8, at[1]-5))
                     else:
-                        tag.SetPosition((at[0]*self.unit-1,at[1]*self.unit-10))
-                if prev_alpha!=alpha:
+                        tag.SetPosition((at[0]-1, at[1]-10))
+                if prev_alpha != alpha:
                     tag.SetAlpha(alpha)
-            elif prev_text is not None:
-                tag.SetVisible(False,False)
-                refresh=True
-            self.icon_state[index]=state
+            else:
+                if prev_text is None:
+                    tag.SetVisible(False, False)
+                elif prev_text:
+                    tag.SetVisible(False, False)
+                    refresh = True
+            if tip:
+                tip_sprite, tip_color, tip_center, tip_size = tip
+                if prev_tip is None:
+                    tipnode.SetVisible(True, False)
+                    refresh = True
+                    prev_tip_sprite = prev_tip_color = prev_tip_center = prev_tip_size = None
+                else:
+                    prev_tip_sprite, prev_tip_color, prev_tip_center, prev_tip_size = prev_tip
+                if prev_tip_sprite != tip_sprite:
+                    tipnode.asImage().SetSprite(tip_sprite)
+                if prev_tip_color != tip_color:
+                    tipnode.asImage().SetSpriteColor(tip_color)
+                if prev_tip_size != tip_size:
+                    tipnode.SetSize((tip_size, tip_size))
+                if prev_tip_center != tip_center or prev_tip_size != tip_size:
+                    tipnode.SetPosition((tip_center[0]-tip_size/2.0, tip_center[1]-tip_size/2.0))
+            else:
+                if prev_tip is None and prev_role is None:
+                    tipnode.SetVisible(False, False)
+                elif prev_tip is not None:
+                    tipnode.SetVisible(False, False)
+                    refresh = True
+            self.icon_state[index] = state
             index += 1
         for n in list(self.icon_state):
-            if n<index:
+            if n < index:
                 continue
             del self.icon_state[n]
             for node in self.icon_nodes[n]:
-                node.SetVisible(False,False)
-            refresh=True
+                node.SetVisible(False, False)
+            refresh = True
+        if self.big:
+            eff_zoom = self.unit / float(SCALES[v.zoom])
+            candidates = []
+            for icon in icons:
+                if icon['role'] == 'player':
+                    label_text = self.player_label(icon['eid'], now) if active else ''
+                    if label_text:
+                        candidates.append(dict(text=label_text, priority=1, dist=icon['dist'],
+                                               key=icon['key'], px=icon['at'][0], py=icon['at'][1],
+                                               below=icon['size']*.75+2, alpha=icon['alpha']))
+                elif icon['role'] == 'pin':
+                    name = icon.get('name') or ''
+                    if name and not icon.get('clamped') and (icon.get('selected') or eff_zoom >= 2):
+                        candidates.append(dict(text=name,
+                                               priority=0 if icon.get('selected') else 2,
+                                               dist=icon['dist'], key=icon['key'],
+                                               px=icon['at'][0], py=icon['at'][1],
+                                               below=icon['size']/2.0+3, alpha=1.0))
+            placed = place_labels(candidates, v.w*self.unit, v.h*self.unit)
+            self.update_names(placed)
         if refresh:
             self.UpdateScreen(False)
-
 
 class WorldMap(MapHUD):
     big = True
