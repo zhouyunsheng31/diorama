@@ -6,6 +6,7 @@ from build import build,ROOT,NAME
 from test_integration import Integration,NS
 from village import coast
 S=3
+NEAREST=getattr(getattr(Image,'Resampling',Image),'NEAREST',Image.NEAREST)
 
 def render(run,path):
     with zipfile.ZipFile(ROOT/NAME) as z:
@@ -21,7 +22,7 @@ def render(run,path):
         if uv_size:
             a,b=uv
             src=src.crop((a,b,a+uv_size[0],b+uv_size[1]))
-        return src.resize((w,h),Image.Resampling.NEAREST)
+        return src.resize((w,h),NEAREST)
     def visit(spec,key,canvas,x,y,clip):
         ctrl=run.widgets[key]
         if not ctrl.__dict__.get('visible',spec.get('visible',True)):
@@ -35,7 +36,7 @@ def render(run,path):
         if key=='/root/map/detail':
             from verify_stream import capture
             bitmap,_=capture(run.screen,False)
-            canvas.alpha_composite(bitmap.resize((w,h),Image.Resampling.NEAREST),(x,y))
+            canvas.alpha_composite(bitmap.resize((w,h),NEAREST),(x,y))
             return
         if x+w<=clip[0] or y+h<=clip[1] or x>=clip[2] or y>=clip[3]:return
         color=tuple(round(c*255) for c in getattr(ctrl,'color',spec.get('color',(1,1,1))))

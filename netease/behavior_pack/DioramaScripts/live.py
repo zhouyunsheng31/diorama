@@ -7,7 +7,7 @@ from DioramaScripts.mapping import Frame, slime_chunk
 from DioramaScripts.stream import Bank
 from DioramaScripts.accelerated import Guide
 from DioramaScripts.renderer import AIR, WATER, C, S, mix
-from DioramaScripts.fidelity import material, emission, display
+from DioramaScripts.fidelity import material, emission, display, effective_rgb
 
 EDGE = 4
 MIST = (210, 215, 228)
@@ -107,27 +107,27 @@ class HitMap(dict):
 
 
 def ground_color(name,side,biome):
+    zone=biome or 'plains'
+    def java_rgb():
+        value=effective_rgb(name,side,zone)
+        return value if value else material(name,side)
     if name in WATER:
-        if 'swamp' in biome:
-            return (74,121,103),RIPPLE
-        return ((34,170,199) if 'warm_ocean' in biome else (47,138,197)),RIPPLE
+        return effective_rgb('water',False,zone),RIPPLE
     if 'leaves' in name:
-        if 'cherry' in name:return (250,170,196),LEAF
-        if 'spruce' in name or 'taiga' in biome:return (49,137,110),CANOPY
-        if 'birch' in name or 'birch' in biome:return (108,172,75),LEAF
-        if 'jungle' in biome:return (63,172,79),CANOPY
-        return (73,154,73),LEAF
+        rgb=java_rgb()
+        if 'cherry' in name:return rgb,LEAF
+        if 'spruce' in name or 'taiga' in zone:return rgb,CANOPY
+        if 'birch' in name or 'birch' in zone:return rgb,LEAF
+        if 'jungle' in zone:return rgb,CANOPY
+        return rgb,LEAF
     if name in ('grass','grass_block','moss_block','podzol','mycelium'):
-        if side:return (163,119,76),EARTH
-        if 'savanna' in biome:return (192,181,85),GRASS
-        if 'swamp' in biome:return (106,144,83),GRASS
-        return (153,193,93),GRASS
-    if 'lava' in name:return (255,121,20),FLAME
+        return java_rgb(),(EARTH if side else GRASS)
+    if 'lava' in name:return java_rgb(),FLAME
     if 'glass' in name:return material(name,side),GLAZE
-    if 'sand' in name or 'snow' in name:return material(name,side),GRASS
-    if 'log' in name or 'planks' in name:return material(name,side),WOOD
-    if 'stone' in name or 'brick' in name:return material(name,side),ROCK
-    return material(name,side),WALL if side else PLAIN
+    if 'sand' in name or 'snow' in name:return java_rgb(),GRASS
+    if 'log' in name or 'planks' in name:return java_rgb(),WOOD
+    if 'stone' in name or 'brick' in name:return java_rgb(),ROCK
+    return java_rgb(),WALL if side else PLAIN
 
 
 class LiveFrame(Frame):

@@ -9,6 +9,13 @@ from unittest.mock import patch
 ROOT=Path(__file__).resolve().parent
 
 
+def flat(img):
+    # Pillow 12 renamed getdata(); old servers still ship Pillow 9.
+    fn=getattr(img,'get_flattened_data',None)
+    return list(fn() if callable(fn) else img.getdata())
+
+
+
 def setup(name,key='MapHUD'):
     g=Integration()
     g.setUp()
@@ -123,7 +130,7 @@ def travel(g,h,pos):
         # Check even the visible part of an incomplete frame against the
         # fully settled terrain. Empty edge pixels belong to the guide layer.
         shown=0
-        for a,b in zip(before.get_flattened_data(),actual.get_flattened_data()):
+        for a,b in zip(flat(before),flat(actual)):
             if a[3]:
                 assert a==b, (a,b)
                 shown+=1
@@ -168,10 +175,10 @@ def verify():
             x,y=stats['world']['origin']
             assert stats['mini']['origin']==[x+48,y+16]
             for offset in (0,36):
-                oracle=reference(folder,world,(x+4*offset,y,256,192),None,False)
+                oracle=reference(folder,world,(x+4*offset,y,256,192),None,False,biome='birch_forest' if name=='birch' else 'plains')
                 for kind,expected in [('world',oracle),('mini',oracle.crop((48,16,208,176)))]:
                     got=snapshots[kind,offset]
-                    delta=sum(a!=b for a,b in zip(got.get_flattened_data(),expected.get_flattened_data()))
+                    delta=sum(a!=b for a,b in zip(flat(got),flat(expected)))
                     stats[kind]['different_pixels_at_x%d'%offset]=delta
                     print(name,kind,offset,'different',delta,flush=True)
                     assert got.size==expected.size and delta==0

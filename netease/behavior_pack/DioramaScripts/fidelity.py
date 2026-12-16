@@ -4,9 +4,14 @@ from math import sin, cos, radians, floor, exp
 from DioramaScripts.renderer import Scene, S, C, SKY, JITTER, WATER, AIR, pigment, mix, canonical, MISSING
 
 try:
-    from DioramaScripts.face_table import FACES
+    from DioramaScripts.face_table import FACES, BLOCK_FACES, BIOMES
 except ImportError:
-    FACES={}
+    try:
+        from DioramaScripts.face_table import FACES
+    except ImportError:
+        FACES={}
+    BLOCK_FACES={}
+    BIOMES={}
 
 LINEAR = [(n/255)/12.92 if n/255<=.04045 else ((n/255+.055)/1.055)**2.4 for n in range(256)]
 DISPLAY = [int(.5+255*(12.92*n/4095 if n/4095<=.0031308 else 1.055*(n/4095)**(1/2.4)-.055))
@@ -43,14 +48,25 @@ def emission(name):
 
 
 def material(name,side):
-    if name in WATER:
+    if name in WATER and not (BLOCK_FACES and name in BLOCK_FACES):
         return (58,100,211)
-    if name in PLANTS:
+    if name in PLANTS and not (BLOCK_FACES and name in BLOCK_FACES):
         return (190,50,30) if name in ('poppy','red_flower') else (104,158,65)
-    if 'glass' in name:
+    if 'glass' in name and not (BLOCK_FACES and name in BLOCK_FACES):
         if '_stained_glass' in name:
             return pigment(name.split('_stained_glass')[0]+'_wool',False)
         return (192,218,222)
+    face,kind=block_face(name,side)
+    if face is not None:
+        # Untinted display colour when called without a biome (compare_java
+        # and live fallbacks); FineScene uses effective_linear directly.
+        base,tinted,weight=face[:3]
+        if weight>=.999 and base==(0,0,0):
+            return tinted
+        if weight<=.001:
+            return base
+        return tuple(_encode((LINEAR[base[i]]*(1-weight)+LINEAR[tinted[i]]*weight))
+                     for i in range(3))
     if FACES and not ('grass' in name or 'leaves' in name):
         face=FACES.get(name+('_side' if side else '_top'),FACES.get(name))
         if face:
@@ -71,6 +87,63 @@ def display(c):
     return (DISPLAY[0 if r<0 else 4095 if r>4095 else r],
             DISPLAY[0 if g<0 else 4095 if g>4095 else g],
             DISPLAY[0 if b<0 else 4095 if b>4095 else b])
+
+
+def _encode(v):
+    n=int(v*4095.5)
+    return DISPLAY[0 if n<0 else 4095 if n>4095 else n]
+
+
+def biome_name(value):
+    if not value:
+        return ''
+    text=str(value)
+    return text.split(':')[-1]
+
+
+def biome_tint(kind, biome):
+    if isinstance(kind,(tuple,list)) and kind and kind[0]=='const':
+        return kind[1]
+    if not kind or not BIOMES:
+        return (255,255,255)
+    key=biome_name(biome) or 'plains'
+    entry=BIOMES.get(key) or BIOMES.get('plains')
+    if not entry:
+        return (255,255,255)
+    index={'grass':0,'foliage':1,'dry_foliage':2,'water':3}.get(kind)
+    return entry[index] if index is not None else (255,255,255)
+
+
+def linear_face(face, tint):
+    base,tinted,weight=face[:3]
+    bw=1.0-weight
+    t=[LINEAR[c] for c in tint]
+    return (LINEAR[base[0]]*bw+LINEAR[tinted[0]]*t[0]*weight,
+            LINEAR[base[1]]*bw+LINEAR[tinted[1]]*t[1]*weight,
+            LINEAR[base[2]]*bw+LINEAR[tinted[2]]*t[2]*weight)
+
+
+def block_face(name, side):
+    if BLOCK_FACES and name in BLOCK_FACES:
+        top,side_face,kind=BLOCK_FACES[name]
+        return (side_face if side else top),kind
+    return None,None
+
+
+def effective_linear(name, side, biome=None):
+    face,kind=block_face(name, side)
+    if face is not None:
+        if kind and biome is None:
+            tint=(255,255,255)
+        else:
+            tint=biome_tint(kind,biome)
+        return linear_face(face,tint)
+    rgb=material(name,side)
+    return tuple(LINEAR[c] for c in rgb)
+
+
+def effective_rgb(name, side, biome=None):
+    return tuple(_encode(c) for c in effective_linear(name,side,biome))
 
 
 def bilinear(values,u,v):
@@ -108,22 +181,29 @@ class FineScene(Scene):
         cached=colors.get(key)
         if cached is not None:
             return cached
-        rgb=material(name,side)
-        if self.biome and (name in WATER or 'leaves' in name or 'grass' in name):
-            region=self.climate(x,y,z)
-            if name in WATER:
-                if 'swamp' in region:
-                    rgb=(74,111,87)
-                elif 'warm_ocean' in region:
-                    rgb=(34,154,184)
-            elif not side or 'leaves' in name:
-                for tag,tint in [('swamp',(80,101,55)),('savanna',(186,177,81)),
-                                 ('jungle',(68,175,42)),('taiga',(97,142,111)),
-                                 ('desert',(191,173,80)),('snow',(115,146,124))]:
-                    if tag in region:
-                        rgb=mix(rgb,tint,.68)
-                        break
-        value=tuple(LINEAR[k] for k in rgb)
+        region=self.climate(x,y,z) if self.biome else None
+        face,kind=block_face(name,side)
+        if face is not None:
+            # Quantise the blended display colour once, the same way the
+            # Java oracle receives a single RGB per face; this keeps the
+            # Python/Java pixel parity exact.
+            value=tuple(LINEAR[c] for c in effective_rgb(name,side,region))
+        else:
+            rgb=material(name,side)
+            if region and (name in WATER or 'leaves' in name or 'grass' in name):
+                if name in WATER:
+                    if 'swamp' in region:
+                        rgb=(74,111,87)
+                    elif 'warm_ocean' in region:
+                        rgb=(34,154,184)
+                elif not side or 'leaves' in name:
+                    for tag,tint in [('swamp',(80,101,55)),('savanna',(186,177,81)),
+                                     ('jungle',(68,175,42)),('taiga',(97,142,111)),
+                                     ('desert',(191,173,80)),('snow',(115,146,124))]:
+                        if tag in region:
+                            rgb=mix(rgb,tint,.68)
+                            break
+            value=tuple(LINEAR[k] for k in rgb)
         colors[key]=value
         return value
 

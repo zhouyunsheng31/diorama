@@ -4,18 +4,24 @@ import tempfile,subprocess,json
 from PIL import Image
 from village import coast
 from oracle.compile import compile_java
-from DioramaScripts.fidelity import material,emission,kind
+from DioramaScripts.fidelity import material,emission,kind,effective_rgb
 from panel_test import control_output
 ROOT=Path(__file__).resolve().parent
 
 
-def reference(folder,world,area,cut,roof):
+def flat(img):
+    fn=getattr(img,'get_flattened_data',None)
+    return list(fn() if callable(fn) else img.getdata())
+
+
+
+def reference(folder,world,area,cut,roof,biome=None):
     def rgb(c):
         return c[0]*65536+c[1]*256+c[2]
     keys=['air','stone']+sorted(set(world.data.values())-{'air','stone'})
     ids={name:i for i,name in enumerate(keys)}
     lines=[(*area,cut if cut is not None else -2147483648,121 if roof else -1,len(keys))]
-    lines.extend((kind(n),rgb(material(n,False)),rgb(material(n,True)),emission(n)) for n in keys)
+    lines.extend((kind(n),rgb(effective_rgb(n,False,biome)),rgb(effective_rgb(n,True,biome)),emission(n)) for n in keys)
     lines.extend((*p,ids[n]) for p,n in world.data.items())
     data='\n'.join(' '.join(map(str,r)) for r in lines).encode()
     raw=subprocess.check_output(['java','-cp',str(folder),'dev.diorama.bake.Reference'],input=data)
@@ -27,7 +33,7 @@ def compare(folder,world,area,cut=None,roof=False,name='coast'):
     actual,count=control_output(world,area,cut,roof)
     for img,label in [(ref,'java'),(actual,'cn')]:
         img.save(ROOT/('v04-'+name+'-'+label+'.png'))
-    err=[tuple(abs(i-j) for i,j in zip(a,b)) for a,b in zip(ref.get_flattened_data(),actual.get_flattened_data())]
+    err=[tuple(abs(i-j) for i,j in zip(a,b)) for a,b in zip(flat(ref),flat(actual))]
     result=dict(rectangles=count,pixels=len(err),identical=sum(max(row)==0 for row in err),
                 max_error=max(map(max,err)),mae=sum(map(sum,err))/(len(err)*4))
     print(name,result,flush=True)
