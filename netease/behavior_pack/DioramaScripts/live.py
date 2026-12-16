@@ -10,7 +10,8 @@ from DioramaScripts.renderer import AIR, WATER, C, S, mix
 from DioramaScripts.fidelity import material, emission, display
 
 EDGE = 4
-MIST = (47, 68, 80)
+MIST = (210, 215, 228)
+CAVE_MIST = (46, 49, 62)
 # Each index addresses one 4x4 patch of the greyscale terrain texture.
 PLAIN, LEAF, GRASS, RIPPLE, ROCK, WOOD, WALL, GLAZE = range(8)
 LIP, LEFT, RIGHT, FRONT, DEEP, CANOPY, EARTH, FLAME = range(8,16)
@@ -299,7 +300,7 @@ class LiveFrame(Frame):
                         rgb=ground_color(name,False,'')[0]
                     return mix(rgb,(22,39,64),self.night*.6) if self.opt['night'] else rgb
         cached=self.atlas.read(self.name,u,v,self.scale)
-        return cached[0] if cached else MIST
+        return cached[0] if cached else (MIST if self.surface else CAVE_MIST)
 
     def sample_live(self,gx,gy):
         s=self.scale
@@ -333,21 +334,21 @@ class LiveFrame(Frame):
         if hit is None:
             saved=self.atlas.read(self.name,u,v,s)
             if saved is None:
-                return (MIST if self.opt['fog'] else (16,23,30)),None,PLAIN
+                return ((MIST if self.surface else CAVE_MIST) if self.opt['fog'] else (16,23,30)),None,PLAIN
             rgb,y=saved
             hit=world(u,v,y)
         a,b,c=hit
         if self.night and self.opt['night'] and not emits:
             rgb=mix(rgb,(15,24,53),self.night*(1-self.scene.glow(a,b+1,c))*.64)
         if s<=2:
-            if self.opt['slime'] and self.dim==0:
+            if self.opt['grid'] and (a%16==0 or c%16==0):
+                rgb=mix(rgb,(255,255,255),160.0/255)
+            elif self.opt['danger'] and self.scene.lights and self.scene.dark(*hit):
+                rgb=mix(rgb,(255,40,40),.48)
+            elif self.opt['slime'] and self.dim==0:
                 chunk=a//16,c//16
                 if chunk not in self.slime:self.slime[chunk]=slime_chunk(*chunk)
-                if self.slime[chunk]:rgb=mix(rgb,(117,253,117),.35)
-            if self.opt['grid'] and (a%16==0 or c%16==0):
-                rgb=mix(rgb,(246,221,138),.45)
-            if self.opt['danger'] and self.scene.lights and self.scene.dark(*hit):
-                rgb=mix(rgb,(232,67,44),.48)
+                if self.slime[chunk]:rgb=mix(rgb,(80,240,64),112.0/255)
         if not self.opt['quality']:
             tex=PLAIN
         elif tex in (LEAF,GRASS,CANOPY,RIPPLE,ROCK,DEEP):

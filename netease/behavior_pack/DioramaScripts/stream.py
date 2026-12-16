@@ -340,15 +340,18 @@ class Stream(object):
                 if not p:
                     line.append(None)
                     continue
-                rgb,hit,emits,alpha=p
+                rgb,hit,emits,alpha=p[:4]
+                bits=(p[4] if len(p)>4 else 0)
                 x,y,z=hit
                 if night and not emits:rgb=mix(rgb,(15,24,53),night*(1-f.scene.glow(x,y+1,z))*.64)
-                if grid and (x%16==0 or z%16==0):rgb=mix(rgb,(246,221,138),.45)
-                if slime:
+                if grid and (bits&3):
+                    rgb=mix(rgb,(255,255,255),160.0/255)
+                elif danger and f.scene.dark(*hit):
+                    rgb=mix(rgb,(255,40,40),.48)
+                elif slime:
                     chunk=x//16,z//16
                     if chunk not in f.slime:f.slime[chunk]=slime_chunk(*chunk)
-                    if f.slime[chunk]:rgb=mix(rgb,(117,253,117),.35)
-                if danger and f.scene.dark(*hit):rgb=mix(rgb,(232,67,44),.48)
+                    if f.slime[chunk]:rgb=mix(rgb,(80,240,64),112.0/255)
                 line.append(rgb+(alpha,))
             lines.append(line)
         return lines

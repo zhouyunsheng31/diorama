@@ -101,8 +101,13 @@ def screen(big):
            {'detail':node('panel',(a,b),layer=3,visible=False,clips_children=True,allow_clipping=True,
                            controls=[{'track':node('panel',(a*3,b*3),enable_scissor_test=True)}])}]
     cells += [{'m%d'%i:label('',16,10,visible=False)} for i in range(32)]
-    cells += [{'face%d'%i:node('image',(8,8),texture='textures/ui/diorama_passive',
+    cells += [{'face%d'%i:node('image',(10,10),texture='textures/ui/diorama_dot_passive',
                               layer=7,visible=False)} for i in range(32)]
+    if not big:
+        cells += [{'compassN':label('N',10,10,a//2-5,0,.75,color=[1,.42,.42])},
+                  {'compassS':label('S',10,10,a//2-5,b-9,.75,color=[1,1,1])},
+                  {'compassW':label('W',10,10,1,b//2-5,.75,color=[1,1,1])},
+                  {'compassE':label('E',10,10,a-11,b//2-5,.75,color=[1,1,1])}]
     cells += [{'needle':node('image',(12,12),texture='textures/ui/diorama_arrow0',layer=10,visible=False)},
               {'status':label('',a,10,0,b+2,.78 if big else .70,color=PALE)}]
     if big:

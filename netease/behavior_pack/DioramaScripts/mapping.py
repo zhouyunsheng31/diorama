@@ -1,6 +1,6 @@
 """Map-space sampling shared by minimap, world view and offline tests."""
 from math import floor
-from DioramaScripts.renderer import Scene, S, C, FOG, mix
+from DioramaScripts.renderer import Scene, S, C, FOG, CAVE_FOG, mix
 from DioramaScripts.atlas import SCALES, number, world
 
 AA = ((.375,.125),(.875,.375),(.125,.625),(.625,.875))
@@ -18,7 +18,7 @@ def layer_info(blocks,dim,pos,mode,shift):
                 if b and any(k in b[0] for k in ('stone','dirt','deepslate','tuff','granite','ore','gravel')):
                     cave = True
                     break
-    cut = (y//4)*4+6+shift if cave else None
+    cut = ((y+5)//4)*4+shift if cave else None
     roof = dim==1 and not cave
     layer = 'd'+number(dim)+('_c'+number(cut) if cave else ('_n' if roof else '_s'))
     return layer, cut, roof
@@ -27,7 +27,8 @@ def layer_info(blocks,dim,pos,mode,shift):
 def hostile(name):
     return any(t in name for t in ('zombie','creeper','skeleton','spider','drowned','slime',
         'ghast','blaze','husk','witch','guardian','ravager','warden','pillager','vindicator',
-        'phantom','magma_cube','shulker','wither','endermite','silverfish','dragon','evoker'))
+        'phantom','magma_cube','shulker','wither','endermite','silverfish','dragon','evoker',
+        'bogged','breeze','vex','hoglin','zoglin'))
 
 
 def classify(name):
@@ -38,6 +39,31 @@ def classify(name):
     if name in ('bee','enderman','wolf','piglin','polar_bear','iron_golem','goat','zombified_piglin'):
         return 'neutral'
     return 'passive'
+
+
+# Face keys shipped in the resource pack (textures/ui/diorama_face_<key>).
+MOB_FACE_KEYS = set((
+    'zombie','skeleton','creeper','spider','cave_spider','enderman','witch','blaze',
+    'piglin','villager','illager','ravager','iron_golem','cow','pig','sheep','chicken',
+    'wolf','cat','fox','rabbit','polar_bear','panda','bee','horse','llama','goat',
+    'turtle','squid','axolotl','frog','camel','sniffer','allay','bat','parrot',
+    'dolphin','fish','strider','hoglin','slime','magma_cube','ghast','guardian',
+    'shulker','silverfish','phantom','warden','wither','ender_dragon','breeze','player'))
+MOB_ALIASES = {
+    'husk':'zombie','drowned':'zombie','zombie_villager':'zombie',
+    'stray':'skeleton','wither_skeleton':'skeleton','bogged':'skeleton',
+    'piglin_brute':'piglin','zombified_piglin':'piglin',
+    'wandering_trader':'villager','vindicator':'illager','evoker':'illager','pillager':'illager',
+    'mooshroom':'cow','glow_squid':'squid','elder_guardian':'guardian',
+    'zoglin':'hoglin','mule':'horse','donkey':'horse',
+    'tropical_fish':'fish','cod':'fish','salmon':'fish','pufferfish':'fish',
+    'vex':'allay','endermite':'silverfish',
+}
+
+
+def mob_face(name):
+    key = MOB_ALIASES.get(name, name)
+    return key if key in MOB_FACE_KEYS else None
 
 
 def icon_pos(view,pos):
@@ -58,7 +84,7 @@ def sample(scene,u,v,cy,scale,quality):
             colors.append(color)
             glow = glow or scene.emission
     if not hits:
-        return FOG,None,False
+        return (CAVE_FOG if (scene.cut is not None or scene.roof) else FOG),None,False
     return tuple(sum(c)//len(colors) for c in zip(*colors)),hits[0],glow
 
 
@@ -130,7 +156,7 @@ class Frame(object):
                 self.targets.pop((i,j),None)
                 self.unknown.discard((i,j))
                 hit,emission = None,False
-                color = FOG
+                color = CAVE_FOG if (self.scene.cut is not None or self.scene.roof) else FOG
                 sub = None
                 self.details.pop((i,j),None)
                 # At distant zoom levels only query the saved map.
@@ -168,16 +194,16 @@ class Frame(object):
                     if self.opt['night'] and self.night and not emission:
                         light = scene.glow(hit[0],hit[1]+1,hit[2])
                         color = mix(color,(15,24,53),self.night*(1-light)*0.64)
-                    if self.opt['slime'] and self.dim==0 and scale<=2:
+                    if self.opt['grid'] and scale<=2 and (hit[0]%16==0 or hit[2]%16==0):
+                        color = mix(color,(255,255,255),160.0/255)
+                    elif self.opt['danger'] and scene.lights and scale<=2 and scene.dark(*hit):
+                        color = mix(color,(255,40,40),0.48)
+                    elif self.opt['slime'] and self.dim==0 and scale<=2:
                         chunk = hit[0]//16,hit[2]//16
                         if chunk not in self.slime:
                             self.slime[chunk] = slime_chunk(*chunk)
                         if self.slime[chunk]:
-                            color = mix(color,(117,253,117),0.35)
-                    if self.opt['grid'] and scale<=2 and (hit[0]%16==0 or hit[2]%16==0):
-                        color = mix(color,(246,221,138),0.45)
-                    if self.opt['danger'] and scene.lights and scale<=2 and scene.dark(*hit):
-                        color = mix(color,(232,67,44),0.48)
+                            color = mix(color,(80,240,64),112.0/255)
                 elif not self.opt['fog']:
                     color = (16,23,30)
                 if sub and hit and any(c!=sub[0] for c in sub):

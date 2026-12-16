@@ -2,7 +2,8 @@
 from math import sin, cos, radians, floor, exp
 
 S, C = sin(radians(50)), cos(radians(50))
-FOG = (64, 76, 91)
+FOG = (210, 215, 228)
+CAVE_FOG = (46, 49, 62)
 COLORS = [
     ('torch', (255, 207, 87)), ('lantern',(246,176,68)), ('glowstone',(233,195,113)),
     ('netherrack',(113,49,50)), ('nether_brick',(62,30,34)), ('basalt',(75,69,76)),
@@ -343,7 +344,7 @@ class Scene(object):
                     name = 'air'
                 else:
                     self.hit = None
-                    return FOG
+                    return CAVE_FOG if (self.cut is not None or self.roof) else FOG
             if not opened and (name in AIR or name in WATER or 'lava' in name):
                 opened = True
             if not opened:
@@ -386,7 +387,7 @@ class Scene(object):
                 z -= 1
                 tz += dz
                 side = True
-        return (28, 94, 166) if depth else FOG
+        return (28, 94, 166) if depth else (CAVE_FOG if (self.cut is not None or self.roof) else FOG)
 
 
 def pixels(scene, pos, size, scale=1.0, samples=((0.5, 0.5),)):

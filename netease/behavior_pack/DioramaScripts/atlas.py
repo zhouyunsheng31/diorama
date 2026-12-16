@@ -7,6 +7,10 @@ LEVELS = (1, 4, 16, 64, 256)
 SCALES = (0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256)
 DEFAULT = dict(hd=1,quality=1, slime=0, radar=1, mode=0, grid=0, night=0, zoom=2, hud=1,
                pins=1, fog=1, shade=1, danger=0)
+# Original Diorama waypoint palette (RGB), plus death grey at index 11.
+PALETTE = ((229,72,77),(247,107,21),(255,197,61),(70,167,88),(18,165,148),(0,144,255),
+           (62,99,221),(142,78,198),(214,64,159),(255,255,255),(176,180,186),(96,100,108),
+           (141,107,75),(153,213,42),(124,226,254),(240,192,216))
 
 
 def number(n):
@@ -34,6 +38,9 @@ class Atlas(object):
         self.names = raw.get('names',{})
         if not isinstance(self.names,dict):
             self.names = {}
+        self.colors = raw.get('colors',{})
+        if not isinstance(self.colors,dict):
+            self.colors = {}
         settings = raw.get('options', {})
         if isinstance(settings, dict):
             for k in DEFAULT:
@@ -73,13 +80,20 @@ class Atlas(object):
         return False
 
     def state(self):
-        return self.save('diorama3_state', dict(options=self.options, pins=self.pins, names=self.names, stream=1))
+        return self.save('diorama3_state', dict(options=self.options, pins=self.pins, names=self.names, colors=self.colors, stream=1))
 
     def pin_key(self,pin):
         return '_'.join(number(n) for n in pin)
 
     def name(self,pin):
         return self.names.get(self.pin_key(pin),'')
+
+    def color(self,pin):
+        key = self.pin_key(pin)
+        index = self.colors.get(key)
+        if not isinstance(index,int) or not (0<=index<len(PALETTE)):
+            index = 11 if pin[4] else 0
+        return PALETTE[index]
 
     def rename(self,pin,name):
         if isinstance(name,bytes):
@@ -95,12 +109,16 @@ class Atlas(object):
     def add(self, dim, pos, death=False):
         pin = [dim]+list(coordinate(pos))+[int(death)]
         if death:
-            for prev in self.pins:
-                if prev[0]==dim and prev[4]:
-                    self.names.pop(self.pin_key(prev),None)
-            self.pins[:] = [p for p in self.pins if not (p[0]==dim and p[4])]
+            deaths = [p for p in self.pins if p[4]]
+            for prev in deaths[:max(0,len(deaths)-2)]:
+                self.names.pop(self.pin_key(prev),None)
+                self.colors.pop(self.pin_key(prev),None)
+                self.pins.remove(prev)
         if pin not in self.pins:
             self.pins.append(pin)
+            key = self.pin_key(pin)
+            if key not in self.colors:
+                self.colors[key] = 11 if death else (((pin[1]*73856093)^(pin[3]*19349663))&0xffff)%9
         self.state()
         return self.pins.index(pin)
 

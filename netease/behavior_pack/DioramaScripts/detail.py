@@ -57,9 +57,11 @@ class Raster(object):
     def __init__(self,scene):
         self.scene=scene
         self.raw=OrderedDict()
+        self.bits={}
 
     def tile(self,x0,y0,w,h):
         raw=self.raw
+        bits=self.bits
         pixel=self.scene.pixel
         missing=_MISSING
         for y in range(y0-1,y0+h+1):
@@ -68,11 +70,15 @@ class Raster(object):
                 p=raw.pop(key,missing)
                 if p is missing:
                     raw[key]=pixel(x*.25,y*.25)
+                    bits[key]=getattr(self.scene,'last_bits',0)
                     if len(raw)>8192:
-                        raw.popitem(last=False)
+                        old,_=raw.popitem(last=False)
+                        bits.pop(old,None)
                     yield None
                 else:
                     raw[key]=p
+                    b=bits.pop(key,0)
+                    bits[key]=b
         # Index three rows once instead of rehashing four coordinate pairs
         # per pixel. Hold the neighbourhood during outlining.
         xs=range(x0-1,x0+w+1)
@@ -92,7 +98,7 @@ class Raster(object):
                         color=(INK[c[0]],INK[c[1]],INK[c[2]])
                     else:
                         color=p[0]
-                    row.append((color,p[2],p[3],p[4]))
+                    row.append((color,p[2],p[3],p[4],bits.get((x0+i-1,y),0)))
                 else:
                     row.append(None)
             above,current=current,below
@@ -179,19 +185,20 @@ class Detail(object):
                     if not p:
                         line.append(None)
                         continue
-                    color,hit,emits,alpha=p
+                    color,hit,emits,alpha=p[:4]
                     if frame.night and frame.opt['night'] and not emits:
                         color=mix(color,(15,24,53),frame.night*(1-scene.glow(hit[0],hit[1]+1,hit[2]))*.64)
-                    if frame.opt['grid'] and (hit[0]%16==0 or hit[2]%16==0):
-                        color=mix(color,(246,221,138),.45)
-                    if frame.opt['slime'] and frame.dim==0:
+                    bits=(p[4] if len(p)>4 else 0)
+                    if frame.opt['grid'] and (bits&3 or (len(p)<=4 and (hit[0]%16==0 or hit[2]%16==0))):
+                        color=mix(color,(255,255,255),160.0/255)
+                    elif frame.opt['danger'] and scene.lights and scene.dark(*hit):
+                        color=mix(color,(255,40,40),.48)
+                    elif frame.opt['slime'] and frame.dim==0:
                         chunk=hit[0]//16,hit[2]//16
                         if chunk not in frame.slime:
                             frame.slime[chunk]=slime_chunk(*chunk)
                         if frame.slime[chunk]:
-                            color=mix(color,(117,253,117),.35)
-                    if frame.opt['danger'] and scene.lights and scene.dark(*hit):
-                        color=mix(color,(232,67,44),.48)
+                            color=mix(color,(80,240,64),112.0/255)
                     if x+i==x0+w//2 and y+j==y0+h//2:
                         frame.targets[view.w//2,view.h//2]=hit
                     line.append(color+(alpha,))

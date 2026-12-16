@@ -82,6 +82,9 @@ class Accelerated(FineScene):
         FineScene.__init__(self,*args,**kwargs)
         self.cones={}
         self.rows={}
+        self.bits={}
+        self._row_bits=(0,0,0,0)
+        self.last_bits=0
         self.emissions={}
         self.kinds={'air':0}
         self.kind_cache={}
@@ -573,7 +576,13 @@ class Accelerated(FineScene):
             if beam is None:
                 return tuple(FineScene.pixel(self,x+i*.25,v) for i in range(4))
             hit,name,top,hy,hz,water,t=beam
-            if not index:target=hit
+            if not index:
+                target=hit
+                hx,hyb,hzb=hit
+                hfz=hz-(hzb+(0 if top else 1))
+                wb=1 if ((hx&15)==0) else 0
+                nb=2 if (top and (hzb&15)==0 and hfz<1.0/(4*S)) else 0
+                self._row_bits=(wb|nb, nb, nb, nb)
             _,y,z=hit
             depth+=-S*hy-C*hz
             e=emissions.get(name)
@@ -651,15 +660,21 @@ class Accelerated(FineScene):
 
     def pixel(self,u,v):
         if self.lit or not self.shading:
+            self.last_bits=0
             return FineScene.pixel(self,u,v)
         k=int(floor(u)),int(round(v*4))
         rows=self.rows
         row=rows.get(k)
         if row is None:
-            if len(rows)>=8192:rows.clear()
+            if len(rows)>=8192:
+                rows.clear(); self.bits.clear()
             row=self.row(*k)
             rows[k]=row
-        return row[int(round(u*4))%4]
+            self.bits[k]=self._row_bits
+        idx=int(round(u*4))%4
+        bits=self.bits.get(k)
+        self.last_bits=bits[idx] if bits else 0
+        return row[idx]
 
 
 class Guide(Accelerated):

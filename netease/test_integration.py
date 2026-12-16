@@ -1,6 +1,6 @@
 import unittest, types, sys, json
 from test_map import river, World, Scene
-from DioramaScripts.atlas import Atlas, View, SCALES
+from DioramaScripts.atlas import Atlas, View, SCALES, PALETTE
 from DioramaScripts.mapping import Frame, layer_info, classify
 from ui_builder import ui, BUTTONS
 from types import SimpleNamespace as NS
@@ -31,20 +31,33 @@ class Logic(unittest.TestCase):
         self.assertIsNone(b.read('d0_c22',-1.5,-34.5,1))
         self.assertIsNone(b.read('d0_s',1,34.5,1))
 
+    def test_radar_faces_and_pin_palette(self):
+        from DioramaScripts.mapping import mob_face
+        self.assertEqual(mob_face('zombie'),'zombie')
+        self.assertEqual(mob_face('drowned'),'zombie')
+        self.assertEqual(mob_face('wither_skeleton'),'skeleton')
+        self.assertEqual(mob_face('player'),'player')
+        self.assertIsNone(mob_face('unknown_creature'))
+        a = Atlas(Memory())
+        a.add(0,(2,3,4))
+        a.add(0,(-3,2,4),True)
+        self.assertEqual(a.color(a.pins[0]),PALETTE[a.colors[a.pin_key(a.pins[0])]])
+        self.assertEqual(a.color(a.pins[1]),(96,100,108))
+
     def test_death(self):
         a = Atlas(Memory())
         a.add(0,(2,3,4))
         a.add(0,(-3,2,4),True)
         a.add(0,(1,3,4),True)
         a.add(1,(2,3,4),True)
-        self.assertEqual(len(Atlas(a.config).pins),3)
+        self.assertEqual(len(Atlas(a.config).pins),4)
 
     def test_cave(self):
         w=World()
         for y in range(4,12):
             for z in range(-18,19):
                 w.put(0,y,z,'stone')
-        self.assertEqual(layer_info(w,0,(0,1,0),0,0),('d0_c6',6,False))
+        self.assertEqual(layer_info(w,0,(0,1,0),0,0),('d0_c4',4,False))
         s=Scene(w,cut=6)
         s.ray(.5,0,1)
         self.assertEqual(s.hit[1],0)
@@ -179,7 +192,7 @@ class Integration(unittest.TestCase):
         hud=self.open('MapHUD')
         self.render()
         self.assertEqual(self.painted(hud),1600)
-        self.assertEqual(self.widgets['/root/map/face1'].sprite,'textures/ui/diorama_hostile')
+        self.assertEqual(self.widgets['/root/map/face1'].sprite,'textures/ui/diorama_face_zombie')
         self.click('open')
         self.render()
         self.assertEqual(self.painted(self.screen),3072)
@@ -378,6 +391,6 @@ class More(unittest.TestCase):
                         ids.add(spec['modules'][0]['uuid'])
                 if filename.endswith('.png'):
                     self.assertEqual(raw[:8],b'\x89PNG\r\n\x1a\n')
-                    self.assertIn(struct.unpack('>II',raw[16:24]),[(1,1),(8,8),(16,16),(16,128),(48,20)])
+                    self.assertIn(struct.unpack('>II',raw[16:24]),[(1,1),(8,8),(10,10),(16,16),(16,128),(48,20)])
             self.assertEqual(len(ids),4)
             self.assertIn('behavior_pack/DioramaScripts/modMain.py',pack.namelist())

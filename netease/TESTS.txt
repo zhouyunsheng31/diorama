@@ -22,6 +22,7 @@ test_light (test_integration.Logic.test_light) ... ok
 test_negative_cache (test_integration.Logic.test_negative_cache) ... ok
 test_panning (test_integration.Logic.test_panning) ... ok
 test_radar (test_integration.Logic.test_radar) ... ok
+test_radar_faces_and_pin_palette (test_integration.Logic.test_radar_faces_and_pin_palette) ... ok
 test_assets (test_integration.More.test_assets) ... ok
 test_edit (test_integration.More.test_edit) ... ok
 test_night (test_integration.More.test_night) ... ok
@@ -63,7 +64,7 @@ test_static_preview_covers_every_pixel (test_strips.Raster.test_static_preview_c
 test_thin_surface (test_strips.Raster.test_thin_surface) ... ok
 
 ----------------------------------------------------------------------
-Ran 63 tests in 25.028s
+Ran 64 tests in 26.295s
 
 OK
 [DioramaCN] detail disabled: ValueError('detail GetSize mismatch: (3, 3) vs (4.0, 4.0)')
@@ -97,12 +98,12 @@ OK
 [DioramaCN] UI ready
 [DioramaCN] UI ready
 [DioramaCN] HD using whole UI units: ValueError('detail GetSize mismatch: (0, 0) vs (0.5, 0.5)')
-[DioramaCN] MapHUD firstHD=0.111s fullHD=1.454s fold=2
+[DioramaCN] MapHUD firstHD=0.142s fullHD=1.716s fold=2
 [DioramaCN] UI ready
 [DioramaCN] HD fallback: ValueError('HD tile unavailable')
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.082s fullHD=1.494s fold=1
+[DioramaCN] MapHUD firstHD=0.083s fullHD=1.594s fold=1
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.082s fullHD=0.364s fold=1
+[DioramaCN] MapHUD firstHD=0.083s fullHD=0.411s fold=1
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.085s fullHD=1.506s fold=1
+[DioramaCN] MapHUD firstHD=0.083s fullHD=1.527s fold=1

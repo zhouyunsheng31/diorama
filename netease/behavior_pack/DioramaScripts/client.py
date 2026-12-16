@@ -13,7 +13,7 @@ from DioramaScripts.renderer import project
 from DioramaScripts.stream import Stream
 from DioramaScripts.atlas import Atlas, View, SCALES, coordinate, parse_pin
 from DioramaScripts.live import Board, Terrain, LiveFrame
-from DioramaScripts.mapping import layer_info, classify, icon_pos
+from DioramaScripts.mapping import layer_info, classify, icon_pos, mob_face
 
 NS = 'DioramaCN'
 ACTIONS = ('close','plus','minus','home','mode','up','down','pin','next','delete',
@@ -328,6 +328,7 @@ class MapHUD(api.GetScreenNodeCls()):
                     if getattr(self.sys,'destination',None)==pins[v.selected]:
                         self.sys.navigate(None)
                     self.atlas.names.pop(self.atlas.pin_key(pins[v.selected]),None)
+                    self.atlas.colors.pop(self.atlas.pin_key(pins[v.selected]),None)
                     pins.pop(v.selected)
                     v.selected = None
                     self.tell('已删除')
@@ -581,15 +582,30 @@ class MapHUD(api.GetScreenNodeCls()):
             if self.switches.get('cross')!=v.track:
                 self.ctrl('/map/cross').SetVisible(not v.track)
                 self.switches['cross']=v.track
-        # Keep marker slot zero reserved for the local player's arrow.
-        icons = []
-        if self.opt['pins']:
-            for idx,p in enumerate(self.atlas.pins):
-                if p[0]==self.dim:
-                    icons.append((p[1:4],'X' if p[4] else str(idx+1),(1,.3,.25) if p[4] else (.4,.94,1),None))
+        # Draw order of the original map: mobs, then waypoints, then other players.
+        def initials(pin, idx):
+            name = self.atlas.name(pin)
+            if not name:
+                return str(idx+1)
+            out = ''
+            for word in name.split():
+                if word:
+                    out += word[0].upper()
+                    if len(out) >= 2:
+                        break
+            return out or str(idx+1)
+
+        def label_colour(rgb):
+            lum = .299*rgb[0] + .587*rgb[1] + .114*rgb[2]
+            return (16/255.,20/255.,24/255.) if lum > 160 else (1.,1.,1.)
+
+        mobs = []
+        players = []
         if self.opt['radar']:
-            entities = s.game.GetEntitiesAround(me,32,{}) or []
-            for eid in entities[:48]:
+            span = v.w*SCALES[v.zoom] + v.h*SCALES[v.zoom]
+            radius = max(32,min(64,int(span*.6)+2))
+            entities = s.game.GetEntitiesAround(me,radius,{}) or []
+            for eid in entities[:64]:
                 if eid==me:
                     continue
                 comp = s.factory.CreateEngineType(eid)
@@ -598,43 +614,85 @@ class MapHUD(api.GetScreenNodeCls()):
                 if name!='player' and ((comp.GetEngineType() or 0)&mob)!=mob:
                     continue
                 p = s.factory.CreatePos(eid).GetFootPos()
-                if p:
-                    color = {'player':(.3,.75,1),'hostile':(1,.2,.2),'passive':(.4,1,.45),
-                             'neutral':(1,.87,.2)}[classify(name)]
-                    dz = p[1]-foot[1]
-                    icons.append((p,('^' if dz>4 else ('v' if dz<-4 else '')),color,classify(name)))
+                if not p:
+                    continue
+                dz = p[1]-foot[1]
+                if abs(dz) > 32:
+                    continue
+                kind = classify(name)
+                face = mob_face(name)
+                sprite = ('textures/ui/diorama_face_'+face if face
+                          else 'textures/ui/diorama_dot_'+kind)
+                fade = max(0.,abs(dz)-8)/40.
+                alpha = max(.45,1.-fade)
+                caret = u'\u25b2' if dz>3 else (u'\u25bc' if dz<-3 else '')
+                record = (p,'radar',sprite,(1.,1.,1.),caret,(1.,1.,1.),alpha)
+                (players if kind=='player' else mobs).append(record)
+        pins = []
+        if self.opt['pins']:
+            for idx,p in enumerate(self.atlas.pins):
+                if p[0]!=self.dim:
+                    continue
+                rgb = self.atlas.color(p)
+                color = tuple(c/255. for c in rgb)
+                text = u'\u271d' if p[4] else initials(p,idx)
+                pins.append((p[1:4],'pin','textures/ui/diorama_disc',color,
+                             text,label_colour(rgb),1.))
+        icons = mobs + pins + players
         index = 1
         refresh = False
-        for pos,name,color,face in icons:
+        for pos,role,sprite_name,sprite_color,text,text_color,alpha in icons:
             at = icon_pos(v,pos)
             if not at or index>=32:
                 continue
             previous=self.icon_state.get(index)
-            state=(face,name,color,at)
+            state=(role,sprite_name,sprite_color,text,text_color,alpha,at)
             if previous==state:
                 index += 1
                 continue
             if index not in self.icon_nodes:
                 self.icon_nodes[index]=(self.ctrl('/map/m%d'%index),self.ctrl('/map/face%d'%index))
             tag,sprite=self.icon_nodes[index]
-            if not previous or bool(previous[0])!=bool(face):
-                sprite.SetVisible(bool(face),False)
+            prev_role=previous[0] if previous else None
+            prev_sprite=previous[1] if previous else None
+            prev_sprite_color=previous[2] if previous else None
+            prev_text=previous[3] if previous else None
+            prev_text_color=previous[4] if previous else None
+            prev_alpha=previous[5] if previous else None
+            prev_at=previous[6] if previous else None
+            if sprite_name:
+                if prev_sprite is None:
+                    sprite.SetVisible(True,False)
+                    refresh=True
+                if prev_sprite!=sprite_name:
+                    sprite.asImage().SetSprite(sprite_name)
+                if prev_sprite_color!=sprite_color:
+                    sprite.asImage().SetSpriteColor(sprite_color)
+                if prev_at!=at:
+                    sprite.SetPosition((at[0]*self.unit-5,at[1]*self.unit-5))
+                if prev_alpha!=alpha:
+                    sprite.SetAlpha(alpha)
+            elif prev_sprite is not None:
+                sprite.SetVisible(False,False)
                 refresh=True
-            if face:
-                if not previous or previous[0]!=face:
-                    sprite.asImage().SetSprite('textures/ui/diorama_'+face)
-                if not previous or not previous[0] or previous[3]!=at:
-                    sprite.SetPosition((at[0]*self.unit-4,at[1]*self.unit-4))
-            if not previous or bool(previous[1])!=bool(name):
-                tag.SetVisible(bool(name),False)
+            if text:
+                if prev_text is None:
+                    tag.SetVisible(True,False)
+                    refresh=True
+                if prev_text!=text:
+                    tag.asLabel().SetText(text)
+                if prev_text_color!=text_color:
+                    tag.asLabel().SetTextColor(text_color)
+                if prev_at!=at or prev_role!=role or prev_text!=text:
+                    if role=='pin':
+                        tag.SetPosition((at[0]*self.unit-8,at[1]*self.unit-5))
+                    else:
+                        tag.SetPosition((at[0]*self.unit-1,at[1]*self.unit-10))
+                if prev_alpha!=alpha:
+                    tag.SetAlpha(alpha)
+            elif prev_text is not None:
+                tag.SetVisible(False,False)
                 refresh=True
-            if name:
-                if not previous or not previous[1] or previous[3]!=at or bool(previous[0])!=bool(face):
-                    tag.SetPosition((at[0]*self.unit-8,at[1]*self.unit-(12 if face else 5)))
-                if not previous or previous[1]!=name:
-                    tag.asLabel().SetText(name)
-                if not previous or not previous[1] or previous[2]!=color:
-                    tag.asLabel().SetTextColor(color)
             self.icon_state[index]=state
             index += 1
         for n in list(self.icon_state):
