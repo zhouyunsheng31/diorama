@@ -197,9 +197,10 @@ class Mobile(unittest.TestCase):
             self.assertTrue(h.ctrl('/lite/on').visible)
             self.assertIsNone(h.detail.task)
             self.assertFalse(h.detail.visible)
+            self.assertEqual((h.opt['hd'],h.opt['quality']),(0,1))
             self.assertIsNone(h.frame.guide)
             t.client.MapClient.ready(t.sys,{})
-            self.assertEqual([t.sys.atlas.options[k] for k in ('hd','quality')],[0,0])
+            self.assertEqual([t.sys.atlas.options[k] for k in ('hd','quality')],[0,1])
             t.sys.factory=t.factory
             h=t.open('WorldMap')
             h.step()

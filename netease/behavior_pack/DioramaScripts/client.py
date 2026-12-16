@@ -321,7 +321,7 @@ class MapHUD(api.GetScreenNodeCls()):
                 self.ctrl('/'+key+'/on').SetVisible(on,False)
                 self.switches[key]=on
         if self.big:
-            lite=not (self.opt['quality'] or self.opt['hd'])
+            lite=(self.opt['quality']==1 and self.opt['hd']==0)
             if self.switches.get('lite')!=lite:
                 self.ctrl('/lite/on').SetVisible(lite,False)
                 self.switches['lite']=lite
@@ -455,7 +455,24 @@ class MapHUD(api.GetScreenNodeCls()):
         pins = self.atlas.pins
         if a=='lite':
             # A preset, not a third persisted flag that can drift out of sync.
-            a='quality' if self.opt['quality'] else 'hd'
+            # Lite keeps Diorama's live textured look (quality=1) and only
+            # drops the expensive pixel-exact HD stream (hd=0). Clicking
+            # again restores the full original layer.
+            if self.opt['quality']==1 and self.opt['hd']==0:
+                self.opt['quality']=1
+                self.opt['hd']=1
+                self.tell(u'已恢复原画')
+            else:
+                self.opt['quality']=1
+                self.opt['hd']=0
+                self.tell(u'已切换轻量模式（保留实时纹理，关闭原画流）')
+            self.atlas.state()
+            if self.big:
+                self.sync_switches()
+                self.UpdateScreen(False)
+            self.invalidate()
+            self.overlay_time=0
+            return
         if a.startswith('color'):
             idx = int(a[5:])
             if v.selected is not None and 0<=v.selected<len(pins) and pins[v.selected][0]==self.dim:
