@@ -28,7 +28,7 @@ def hostile(name):
     return any(t in name for t in ('zombie','creeper','skeleton','spider','drowned','slime',
         'ghast','blaze','husk','witch','guardian','ravager','warden','pillager','vindicator',
         'phantom','magma_cube','shulker','wither','endermite','silverfish','dragon','evoker',
-        'bogged','breeze','vex','hoglin','zoglin'))
+        'bogged','breeze','vex','hoglin','zoglin','stray','piglin_brute','creaking'))
 
 
 def classify(name):
@@ -36,35 +36,27 @@ def classify(name):
         return 'player'
     if hostile(name) and 'zombie_pig' not in name:
         return 'hostile'
-    if name in ('bee','enderman','wolf','piglin','polar_bear','iron_golem','goat','zombified_piglin'):
+    if name in ('bee','enderman','wolf','piglin','polar_bear','iron_golem','zombified_piglin'):
         return 'neutral'
     return 'passive'
 
 
 # Face keys shipped in the resource pack (textures/ui/diorama_face_<key>).
+# Exactly the mobs whose face is one clean rectangle of their texture in Diorama's
+# MobFaces.java (plus the player). Other mobs fall back to coloured dots, as original.
 MOB_FACE_KEYS = set((
-    'zombie','skeleton','creeper','spider','cave_spider','enderman','witch','blaze',
-    'piglin','villager','illager','ravager','iron_golem','cow','pig','sheep','chicken',
-    'wolf','cat','fox','rabbit','polar_bear','panda','bee','horse','llama','goat',
-    'turtle','squid','axolotl','frog','camel','sniffer','allay','bat','parrot',
-    'dolphin','fish','strider','hoglin','slime','magma_cube','ghast','guardian',
-    'shulker','silverfish','phantom','warden','wither','ender_dragon','breeze','player'))
-MOB_ALIASES = {
-    'husk':'zombie','drowned':'zombie','zombie_villager':'zombie',
-    'stray':'skeleton','wither_skeleton':'skeleton','bogged':'skeleton',
-    'piglin_brute':'piglin','zombified_piglin':'piglin',
-    'wandering_trader':'villager','vindicator':'illager','evoker':'illager','pillager':'illager',
-    'mooshroom':'cow','glow_squid':'squid','elder_guardian':'guardian',
-    'zoglin':'hoglin','mule':'horse','donkey':'horse',
-    'tropical_fish':'fish','cod':'fish','salmon':'fish','pufferfish':'fish',
-    'vex':'allay','endermite':'silverfish',
-}
+    'zombie','husk','drowned','zombie_villager','skeleton','stray','wither_skeleton',
+    'bogged','creeper','spider','cave_spider','enderman','witch','blaze','piglin',
+    'piglin_brute','zombified_piglin','pillager','vindicator','evoker','ravager',
+    'villager','wandering_trader','iron_golem','cow','mooshroom','pig','sheep',
+    'chicken','wolf','cat','fox','rabbit','polar_bear','panda','allay','breeze',
+    'creaking','dolphin','bee','axolotl','strider','player'))
+MOB_ALIASES = {}
 
 
 def mob_face(name):
     key = MOB_ALIASES.get(name, name)
     return key if key in MOB_FACE_KEYS else None
-
 
 def icon_pos(view,pos):
     x,y = view.screen(pos)

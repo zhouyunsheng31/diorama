@@ -34,8 +34,13 @@ class Logic(unittest.TestCase):
     def test_radar_faces_and_pin_palette(self):
         from DioramaScripts.mapping import mob_face
         self.assertEqual(mob_face('zombie'),'zombie')
-        self.assertEqual(mob_face('drowned'),'zombie')
-        self.assertEqual(mob_face('wither_skeleton'),'skeleton')
+        self.assertEqual(mob_face('drowned'),'drowned')
+        self.assertEqual(mob_face('husk'),'husk')
+        self.assertEqual(mob_face('zombie_villager'),'zombie_villager')
+        self.assertEqual(mob_face('tiger'),None)
+        self.assertEqual(mob_face('slime'),None)
+        self.assertEqual(mob_face('wither_skeleton'),'wither_skeleton')
+        self.assertEqual(mob_face('piglin_brute'),'piglin_brute')
         self.assertEqual(mob_face('player'),'player')
         self.assertIsNone(mob_face('unknown_creature'))
         a = Atlas(Memory())
