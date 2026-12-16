@@ -48,6 +48,24 @@ test_pack (test_map.Tests.test_pack) ... ok
 test_projection (test_map.Tests.test_projection) ... ok
 test_shadows (test_map.Tests.test_shadows) ... ok
 test_unknown (test_map.Tests.test_unknown) ... ok
+test_big_cave_and_transparent_roof (test_parity.CaveParity.test_big_cave_and_transparent_roof) ... ok
+test_hysteresis_unknown_manual_and_teleport (test_parity.CaveParity.test_hysteresis_unknown_manual_and_teleport) ... ok
+test_neighbour_roof_consensus (test_parity.CaveParity.test_neighbour_roof_consensus) ... ok
+test_caret_empty_string_transition (test_parity.RadarParity.test_caret_empty_string_transition) ... ok
+test_choose_icons_priority_and_layers (test_parity.RadarParity.test_choose_icons_priority_and_layers) ... ok
+test_kind_toggles_and_vertical_range (test_parity.RadarParity.test_kind_toggles_and_vertical_range) ... ok
+test_options_persist_and_validate (test_parity.RadarParity.test_options_persist_and_validate) ... ok
+test_player_names_cached_cleaned_and_overlap (test_parity.RadarParity.test_player_names_cached_cleaned_and_overlap) ... ok
+test_radar_bounds_is_bounded (test_parity.RadarParity.test_radar_bounds_is_bounded) ... ok
+test_slots_use_all_32_and_keep_players_and_selected (test_parity.RadarParity.test_slots_use_all_32_and_keep_players_and_selected) ... ok
+test_square_area_query_and_scan_throttle (test_parity.RadarParity.test_square_area_query_and_scan_throttle) ... ok
+test_colour_picker_ui_persists (test_parity.WaypointParity.test_colour_picker_ui_persists) ... ok
+test_default_names_colours_death_and_old_data (test_parity.WaypointParity.test_default_names_colours_death_and_old_data) ... ok
+test_edge_arrows_aggregate_selected_and_expose_name_rules (test_parity.WaypointParity.test_edge_arrows_aggregate_selected_and_expose_name_rules) ... ok
+test_pin_position_edge_clamp (test_parity.WaypointParity.test_pin_position_edge_clamp) ... ok
+test_share_and_paste_preview_confirm (test_parity.WaypointParity.test_share_and_paste_preview_confirm) ... ok
+test_ui_layers_and_palette_source (test_parity.WaypointParity.test_ui_layers_and_palette_source) ... ok
+test_xaero_text_codec_and_limits (test_parity.WaypointParity.test_xaero_text_codec_and_limits) ... ok
 test_acceleration_matches_individual_rays (test_stream.Streaming.test_acceleration_matches_individual_rays) ... ok
 test_fractional_ui_rounding (test_stream.Streaming.test_fractional_ui_rounding) ... ok
 test_migrate_once (test_stream.Streaming.test_migrate_once) ... ok
@@ -64,7 +82,7 @@ test_static_preview_covers_every_pixel (test_strips.Raster.test_static_preview_c
 test_thin_surface (test_strips.Raster.test_thin_surface) ... ok
 
 ----------------------------------------------------------------------
-Ran 64 tests in 26.295s
+Ran 82 tests in 27.162s
 
 OK
 [DioramaCN] detail disabled: ValueError('detail GetSize mismatch: (3, 3) vs (4.0, 4.0)')
@@ -97,13 +115,21 @@ OK
 [DioramaCN] UI ready
 [DioramaCN] UI ready
 [DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
 [DioramaCN] HD using whole UI units: ValueError('detail GetSize mismatch: (0, 0) vs (0.5, 0.5)')
-[DioramaCN] MapHUD firstHD=0.142s fullHD=1.716s fold=2
+[DioramaCN] MapHUD firstHD=0.111s fullHD=1.646s fold=2
 [DioramaCN] UI ready
 [DioramaCN] HD fallback: ValueError('HD tile unavailable')
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.083s fullHD=1.594s fold=1
+[DioramaCN] MapHUD firstHD=0.110s fullHD=1.615s fold=1
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.083s fullHD=0.411s fold=1
+[DioramaCN] MapHUD firstHD=0.083s fullHD=0.396s fold=1
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.083s fullHD=1.527s fold=1
+[DioramaCN] MapHUD firstHD=0.082s fullHD=1.626s fold=1
