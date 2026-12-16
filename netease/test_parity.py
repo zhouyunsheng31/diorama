@@ -270,5 +270,289 @@ class RadarParity(unittest.TestCase):
         self.assertLessEqual(end[2] - start[2], 2 * 192 + 2)
 
 
+class WaypointParity(unittest.TestCase):
+    def setUp(self):
+        self.t = t = harness.Integration()
+        t.setUp()
+        self.positions = {'me': (0, 10, 0)}
+        self.entities = {}
+        t.sys.game.GetEntitiesAround = lambda *a: []
+        t.factory.CreatePos = lambda eid: NS(GetFootPos=lambda: self.positions.get(eid, (0, 10, 0)))
+        t.factory.CreateRot = lambda eid: NS(GetRot=lambda: (0, 0))
+        t.sys.changes = []
+        t.sys.edits = 0
+        self.clipboard = None
+        t.sys.game.GetClipboardContent = lambda: self.clipboard
+
+        def set_clipboard(text):
+            self.clipboard = text
+            return True
+        t.sys.game.SetClipboardContent = set_clipboard
+
+    def open_map(self, key='WorldMap'):
+        h = self.t.open(key)
+        h.pos = (0, 10, 0)
+        h.dim = 0
+        h.frame = NS(scene=NS(cut=None), drawn=0, total=0, targets={})
+        h.view.follow((0, 10, 0))
+        h.view.zoom = 2
+        return h
+
+    def overlay(self, h, now=100.0):
+        h.overlay('me', (0, 10, 0), now)
+
+    def test_default_names_colours_death_and_old_data(self):
+        a = Atlas(Memory())
+        i0 = a.add(0, (1, 2, 3))
+        i1 = a.add(0, (4, 5, 6))
+        p0, p1 = a.pins[i0], a.pins[i1]
+        self.assertEqual(a.name(p0), u'路标 1')
+        self.assertEqual(a.name(p1), u'路标 2')
+        self.assertIn(a.color_index(p0), range(9))
+        self.assertEqual(a.color(p0), PALETTE[a.color_index(p0)])
+        death = a.add(0, (7, 8, 9), True)
+        pd = a.pins[death]
+        self.assertRegex(a.name(pd), u'^死亡 \\d\\d:\\d\\d$')
+        self.assertEqual(a.color_index(pd), 11)
+        self.assertEqual(a.color(pd), (96, 100, 108))
+        explicit = a.add(0, (10, 11, 12), name=u'§aHome\x00', color_index=5)
+        pe = a.pins[explicit]
+        self.assertEqual(a.name(pe), 'Home')
+        self.assertEqual(a.color_index(pe), 5)
+        self.assertEqual(a.color(pe), PALETTE[5])
+        # Invalid saved colour falls back instead of crashing.
+        self.assertEqual(a.color_index([0, 1, 2, 3, 0, 0]), 0)
+        self.assertEqual(a.color_index([0, 1, 2, 3, 1, 0]), 11)
+
+    def test_pin_position_edge_clamp(self):
+        from DioramaScripts.mapping import pin_position, pin_segment
+        from DioramaScripts.atlas import View
+        v = View(40, 40)
+        v.u = v.v = 0
+        v.zoom = 2
+        x, y, size, clamped, angle = pin_position(v, (0, 0, 0), 2, False)
+        self.assertFalse(clamped)
+        self.assertEqual(size, 10.0)
+        self.assertAlmostEqual(x, v.screen((0.5, 0, 0.5))[0])
+        self.assertAlmostEqual(y, v.screen((0.5, 0, 0.5))[1])
+        x, y, size, clamped, angle = pin_position(v, (1000, 0, 0), 2, False)
+        self.assertTrue(clamped)
+        self.assertAlmostEqual(size, 8.5)
+        self.assertAlmostEqual(x, 36.0, places=2)
+        self.assertAlmostEqual(angle, 0.0, places=3)
+        self.assertTrue(0 <= x <= 40 and 0 <= y <= 40)
+        # Fullscreen disc is 14 and clamps with the same inset formula.
+        x, y, size, clamped, angle = pin_position(v, (0, 0, 1000), 4, True)
+        self.assertTrue(clamped)
+        self.assertAlmostEqual(size, 14.0*.85)
+        self.assertAlmostEqual(y, 20 + (20 - 2.5), places=2)
+        seg1 = pin_segment(v, 36.0, 20.0, 2, False)
+        seg2 = pin_segment(v, 36.0, 20.4, 2, False)
+        seg3 = pin_segment(v, 20.0, 4.0, 2, False)
+        self.assertEqual(seg1, seg2)
+        self.assertNotEqual(seg1, seg3)
+
+    def test_edge_arrows_aggregate_selected_and_expose_name_rules(self):
+        t = self.t
+        h = self.open_map()
+        atlas = t.sys.atlas
+        atlas.add(0, (1000, 10, 0))   # clamped right (not selected)
+        atlas.add(0, (1001, 10, 0))   # same edge segment (selected)
+        atlas.add(0, (5, 10, 0))      # inside view
+        h.view.selected = 1
+        self.overlay(h, 100.0)
+        pin_states = [(i, st) for i, st in h.icon_state.items() if st[0] == 'pin']
+        # Right-edge pair aggregates to one; inside plus selected edge = 2 icons.
+        self.assertEqual(len(pin_states), 2)
+        clamped = [st for i, st in pin_states if st[8] is not None]
+        self.assertEqual(len(clamped), 1)
+        state = clamped[0]
+        self.assertAlmostEqual(state[7], 14.0*.85)
+        self.assertEqual(state[1], 'textures/ui/diorama_disc')
+        tip_sprite, tip_color, tip_center, tip_size = state[8]
+        self.assertTrue(tip_sprite.startswith('textures/ui/diorama_pinarrow'))
+        self.assertGreaterEqual(tip_size, 6.0)
+        slot = next(i for i, st in pin_states if st[8] is not None)
+        tw = t.widgets['/root/map/tip%d' % slot]
+        self.assertTrue(tw.visible)
+        self.assertEqual(tw.sprite, tip_sprite)
+        inside = next(st for i, st in pin_states if st[8] is None)
+        self.assertAlmostEqual(inside[7], 14.0)
+        # Waypoint names: selected or sufficiently zoomed, never while clamped.
+        h.view.selected = 1
+        self.overlay(h, 100.1)
+        # Only the inside pin (name 路标 3) shows; selected clamped pin does not.
+        self.assertEqual([v[0] for v in h.name_state.values()], [u'路标 3'])
+        # Keep only the inside pin and exercise the zoom/selection name rules.
+        atlas.pins = [p for p in atlas.pins if p[1] == 5]
+        h.view.selected = 0
+        self.overlay(h, 100.2)
+        self.assertIn(0, h.name_state)
+        self.assertEqual(t.widgets['/root/map/pname0'].text, u'路标 3')
+        h.view.selected = None
+        self.overlay(h, 100.3)
+        self.assertIn(0, h.name_state)  # unclamped + effective zoom >= 2
+        h.view.zoom = 4                 # effective zoom 4/4 = 1
+        self.overlay(h, 100.4)
+        self.assertEqual(h.name_state, {})
+        self.assertFalse(t.widgets['/root/map/pname0'].visible)
+        h.view.selected = 0             # selected still shows its name
+        self.overlay(h, 100.5)
+        self.assertIn(0, h.name_state)
+
+    def test_colour_picker_ui_persists(self):
+        t = self.t
+        h = self.open_map()
+        idx = t.sys.atlas.add(0, (2, 10, 2))
+        h.view.selected = idx
+        t.click('pintab')
+        # Selecting a swatch writes colors, state, and moves the on-marker.
+        t.click('color5')
+        self.assertEqual(t.sys.atlas.colors[t.sys.atlas.pin_key(t.sys.atlas.pins[idx])], 5)
+        self.assertTrue(t.widgets['/root/color5/on'].visible)
+        self.assertFalse(t.widgets['/root/color0/on'].visible)
+        reloaded = Atlas(t.storage)
+        self.assertEqual(reloaded.colors[reloaded.pin_key(reloaded.pins[idx])], 5)
+        t.click('color15')
+        self.assertTrue(t.widgets['/root/color15/on'].visible)
+        self.assertFalse(t.widgets['/root/color5/on'].visible)
+        # Delete confirmation still needs two clicks and cleans colors/names.
+        t.click('delete')
+        self.assertEqual(len(t.sys.atlas.pins), 1)
+        t.click('delete')
+        self.assertEqual(len(t.sys.atlas.pins), 0)
+        self.assertEqual(t.sys.atlas.colors, {})
+
+    def test_xaero_text_codec_and_limits(self):
+        from DioramaScripts.atlas import (format_xaero, parse_xaero, xaero_encode,
+                                          xaero_decode, xaero_color_index, xaero_palette_index,
+                                          PALETTE, XAERO_COLORS)
+        special = u'家-东_区:1*'
+        self.assertEqual(xaero_decode(xaero_encode(special)), special)
+        color = PALETTE[5]
+        line = format_xaero(special, u'家东', -120, 64, -28, color, 0)
+        self.assertTrue(line.startswith('xaero-waypoint:'))
+        self.assertLessEqual(len(line), 256)
+        self.assertEqual(line.split(':')[0], 'xaero-waypoint')
+        parsed = parse_xaero(u'[Player] ' + line)
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed['name'], special)
+        self.assertEqual(parsed['initials'], u'家东')
+        self.assertEqual((parsed['x'], parsed['y'], parsed['z']), (-120, 64, -28))
+        self.assertEqual(parsed['dimension'], 0)
+        self.assertEqual(parsed['color'], xaero_color_index(color))
+        self.assertEqual(parsed['palette'], xaero_palette_index(parsed['color']))
+        self.assertIn(parsed['palette'], range(16))
+        for dim, tag in ((1, 'the-nether'), (2, 'the-end')):
+            shared = parse_xaero(format_xaero('N', 'N', 1, 2, 3, color, dim))
+            self.assertEqual(shared['dimension'], dim)
+            self.assertIn('Internal-%s-waypoints' % tag,
+                          format_xaero('N', 'N', 1, 2, 3, color, dim))
+        self.assertIsNone(format_xaero('X', 'X', 1, 2, 3, color, 99))
+        # Unknown y formats as ~ and imports as None.
+        unknown = parse_xaero(format_xaero('Air', 'A', 8, None, 9, color, 0))
+        self.assertIsNone(unknown['y'])
+        self.assertIn(':8:~:9:', format_xaero('Air', 'A', 8, None, 9, color, 0))
+        # Limits and malformed input.
+        self.assertEqual(parse_xaero(u'xaero-waypoint:Home:H:120:64:-28:10:false:0:Internal-overworld-waypoints')['name'],
+                         'Home')
+        self.assertIsNone(parse_xaero(u'xaero-waypoint:Home:H:30000001:64:0:10:false:0:Internal-overworld-waypoints'))
+        self.assertIsNone(parse_xaero(u'xaero-waypoint:Home:H:0:5000:0:10:false:0:Internal-overworld-waypoints'))
+        self.assertIsNone(parse_xaero(u'xaero-waypoint:Home:H:0:64:0:16:false:0:Internal-overworld-waypoints'))
+        self.assertIsNone(parse_xaero(u'xaero-waypoint:Home:H:0:64:0:10:false:0:Internal-dim%minecraft$overworld-waypoints'))
+        self.assertIsNone(parse_xaero(u'xaero-waypoint:' + u'A'*200 + u':H:0:64:0:10:false:0:Internal-overworld-waypoints'))
+        self.assertIsNone(parse_xaero(u'not a share line'))
+        self.assertIsNone(parse_xaero(u'xaero-waypoint:Home:H:0:64:0:10:false:0:Internal-overworld-waypoints ' + u'x'*2000))
+        self.assertIsNone(parse_xaero(None))
+        self.assertIsNone(format_xaero('X', 'X', 30000001, 2, 3, color, 0))
+        self.assertIsNone(format_xaero('X', 'X', 1, 5000, 3, color, 0))
+        # Name sanitising, truncation and initials filtering on import.
+        dirty = u'xaero-waypoint:§a' + (u'长'*40) + u':a1b2%3:0:64:0:10:false:0:Internal-overworld-waypoints'
+        got = parse_xaero(dirty)
+        self.assertEqual(len(got['name']), 32)
+        self.assertEqual(got['initials'], 'A1')
+        self.assertEqual(xaero_color_index((255, 255, 255)), 15)
+        self.assertEqual(xaero_color_index((0, 0, 170)), 1)
+        self.assertEqual(XAERO_COLORS[xaero_color_index((0, 0, 170))], (0, 0, 170))
+        long_name = '-'*32
+        long_line = format_xaero(long_name, 'L', 0, 0, 0, color, 0)
+        self.assertIsNotNone(long_line)
+        self.assertLessEqual(len(long_line), 256)
+        self.assertEqual(parse_xaero(long_line)['name'], long_name)
+
+    def test_share_and_paste_preview_confirm(self):
+        from DioramaScripts.atlas import (parse_xaero, PALETTE, xaero_color_index,
+                                          xaero_palette_index)
+        t = self.t
+        h = self.open_map()
+        idx = t.sys.atlas.add(0, (5, 10, 5), name=u'家', color_index=3)
+        h.view.selected = idx
+        t.click('share')
+        self.assertTrue(self.clipboard.startswith('xaero-waypoint:'))
+        shared = parse_xaero(self.clipboard)
+        self.assertEqual((shared['name'], shared['x'], shared['z'], shared['y']),
+                         (u'家', 5, 5, 10))
+        self.assertEqual(shared['palette'],
+                         xaero_palette_index(xaero_color_index(PALETTE[3])))
+        # Xaero paste previews first and only adds on the confirming second press.
+        self.clipboard = u'xaero-waypoint:Home:H:20:70:-30:12:false:0:Internal-overworld-waypoints'
+        before = len(t.sys.atlas.pins)
+        t.click('paste')
+        self.assertEqual(len(t.sys.atlas.pins), before)
+        self.assertIn(u'预览', h.notice)
+        self.assertIn('Home', h.notice)
+        t.click('paste')
+        self.assertEqual(len(t.sys.atlas.pins), before + 1)
+        added = t.sys.atlas.pins[-1]
+        self.assertEqual(added[:4], [0, 20, 70, -30])
+        self.assertEqual(t.sys.atlas.name(added), 'Home')
+        self.assertEqual(h.view.selected, len(t.sys.atlas.pins) - 1)
+        h.frame = NS(scene=NS(cut=None), drawn=0, total=0, targets={})
+        # y=~ previews the current height and uses it when confirmed.
+        self.clipboard = u'xaero-waypoint:Air:A:8:~:9:15:false:0:Internal-overworld-waypoints'
+        t.click('paste')
+        self.assertIn(u'高度未知', h.notice)
+        self.assertIn(u'Y=10', h.notice)
+        t.click('paste')
+        air = t.sys.atlas.pins[-1]
+        self.assertEqual(air[:4], [0, 8, 10, 9])
+        # Wrong dimension, local bounds and malformed text are rejected.
+        count = len(t.sys.atlas.pins)
+        for text in (
+            u'xaero-waypoint:Nether:N:1:64:1:10:false:0:Internal-the-nether-waypoints',
+            u'xaero-waypoint:High:H:1:2000:1:10:false:0:Internal-overworld-waypoints',
+            u'xaero-waypoint:Home:H:1:64:1:10:false:0:Internal-overworld-waypoints ' + u'x'*1500,
+        ):
+            self.clipboard = text
+            t.click('paste')
+            self.assertEqual(len(t.sys.atlas.pins), count)
+            if 'the-nether' in text:
+                self.assertIn(u'其他维度', h.notice)
+        # Diorama coordinate paste keeps its immediate import behaviour.
+        self.clipboard = u'Diorama D0 [1, 2, 3]'
+        t.click('paste')
+        self.assertEqual(t.sys.atlas.pins[-1][:4], [0, 1, 2, 3])
+        # No auto-execute: clipboard commands are never run, only stored.
+        self.clipboard = u'/tp @s 1 2 3'
+        count = len(t.sys.atlas.pins)
+        t.click('paste')
+        self.assertEqual(len(t.sys.atlas.pins), count)
+
+    def test_ui_layers_and_palette_source(self):
+        from ui_builder import ui, PALETTE as UI_PALETTE
+        from DioramaScripts.atlas import PALETTE
+        self.assertEqual(UI_PALETTE, PALETTE)
+        hud_root = ui()['MapHUD']['controls'][0]['root']['controls']
+        hud = next(row['map'] for row in hud_root if 'map' in row)['controls']
+        by = {k: v for row in hud for k, v in row.items()}
+        self.assertGreater(by['compassN']['layer'], by['needle']['layer'])
+        world_root = ui()['WorldMap']['controls'][0]['root']['controls']
+        world = next(row['map'] for row in world_root if 'map' in row)['controls']
+        wby = {k: v for row in world for k, v in row.items()}
+        self.assertGreater(wby['pname0']['layer'], wby['pnamebg0']['layer'])
+        self.assertEqual(len([k for k in wby if k.startswith('tip')]), 32)
+        self.assertEqual(len([k for k in wby if k.startswith('pname') and not k.startswith('pnamebg')]), 8)
+
+
 if __name__ == '__main__':
     unittest.main()

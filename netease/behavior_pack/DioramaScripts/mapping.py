@@ -1,5 +1,5 @@
 """Map-space sampling shared by minimap, world view and offline tests."""
-from math import floor
+from math import floor, atan2
 from DioramaScripts.renderer import Scene, S, C, FOG, CAVE_FOG, mix
 from DioramaScripts.atlas import SCALES, number, world
 
@@ -96,6 +96,44 @@ def icon_pos(view,pos):
     x,y = view.screen(pos)
     if 0<=x<view.w and 0<=y<view.h:
         return x,y
+
+
+def pin_position(view, pos, unit, big):
+    """Waypoint centre in view cells, disc size in logical units, edge clamp info.
+
+    Matches WaypointOverlay.layout: fullscreen disc 14, minimap disc 10, inset
+    size/2+3, points off screen pulled onto the view edge at 0.85 size.
+    """
+    x,y = view.screen((pos[0]+.5, pos[1], pos[2]+.5))
+    cx,cy = view.w/2.0, view.h/2.0
+    size = 14.0 if big else 10.0
+    inset = (size/2.0 + 3.0)/unit
+    halfW = view.w/2.0 - inset
+    halfH = view.h/2.0 - inset
+    dx,dy = x-cx, y-cy
+    if halfW>0 and halfH>0:
+        reach = max(abs(dx)/halfW, abs(dy)/halfH)
+        if reach>1:
+            return cx+dx/reach, cy+dy/reach, size*.85, True, atan2(dy,dx)
+    return x,y,size,False,0.0
+
+
+def pin_segment(view, x, y, unit, big):
+    """Edge segment identity used to aggregate overlapping clamped waypoints."""
+    size = 14.0 if big else 10.0
+    inset = (size/2.0 + 3.0)/unit
+    halfW = max(1e-6, view.w/2.0-inset)
+    halfH = max(1e-6, view.h/2.0-inset)
+    cx,cy = view.w/2.0, view.h/2.0
+    dx,dy = x-cx, y-cy
+    if abs(dx)/halfW >= abs(dy)/halfH:
+        side = 1 if dx>=0 else 3
+        along = y
+    else:
+        side = 0 if dy<0 else 2
+        along = x
+    step = max(2.0, (size+4.0)/unit)
+    return side, int(floor(along/step))
 
 
 def sample(scene,u,v,cy,scale,quality):

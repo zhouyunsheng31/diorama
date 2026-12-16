@@ -11,19 +11,22 @@ except Exception:
 import mod.client.extraClientApi as api
 from DioramaScripts.renderer import project
 from DioramaScripts.stream import Stream
-from DioramaScripts.atlas import Atlas, View, SCALES, coordinate, parse_pin, RADAR_RANGES
+from DioramaScripts.atlas import (Atlas, View, SCALES, coordinate, parse_pin, RADAR_RANGES,
+                                  format_xaero, parse_xaero)
 from DioramaScripts.live import Board, Terrain, LiveFrame
-from DioramaScripts.mapping import layer_info, classify, icon_pos, mob_face, clean_name, radar_bounds
+from DioramaScripts.mapping import (layer_info, classify, icon_pos, mob_face, clean_name,
+                                    radar_bounds, pin_position, pin_segment)
 
 NS = 'DioramaCN'
 ACTIONS = ('close','plus','minus','home','mode','up','down','pin','next','delete',
            'copy','grid','night','quality','radar','pins','fog','shade','danger','hud',
            'west','east','north','south','slime','mark','paste','tp','rename','hd',
            'radarRange','radarPlayers','radarHostile','radarNeutral','radarPassive',
-           'viewtab','pintab','layertab')
+           'share','viewtab','pintab','layertab') + tuple('color%d'%i for i in range(16))
 TABS = ('viewtab','pintab','layertab')
 PAGES = (('home','plus','minus','west','east','north','south','mode','quality','hd','up','down'),
-         ('pin','next','mark','delete','copy','paste','tp','rename','namehint','namebox'),
+         ('pin','next','mark','delete','copy','paste','tp','share','rename','namehint','namebox') +
+         tuple('color%d'%i for i in range(16)),
          ('shade','night','radar','pins','fog','grid','slime','danger','hud','radarRange',
           'radarPlayers','radarHostile','radarNeutral','radarPassive','legend'))
 SWITCHES = ('quality','hd','shade','night','radar','pins','fog','grid','slime','danger','hud',
@@ -249,6 +252,9 @@ class MapHUD(api.GetScreenNodeCls()):
         self.notice = ''
         self.notice_time = 0
         self.pending = None
+        self.palette = None
+        self.share_pending = None
+        self.share_time = 0
         for name in (ACTIONS if self.big else ('open','plus','minus')):
             b = self.ctrl('/'+name).asButton()
             b.AddTouchEventParams({'isSwallow':True,'action':name})
@@ -278,6 +284,7 @@ class MapHUD(api.GetScreenNodeCls()):
         self.page=page
         self.overlay_time=0
         self.sync_switches()
+        self.sync_palette()
         self.UpdateScreen(False)
 
     def sync_switches(self):
@@ -289,6 +296,18 @@ class MapHUD(api.GetScreenNodeCls()):
         if self.big:
             rng = RADAR_RANGES[max(0,min(len(RADAR_RANGES)-1,int(self.opt['radarRangeIndex'])))]
             self.label('/radarRange/title','高度%d'%rng)
+
+    def sync_palette(self):
+        pins=self.atlas.pins
+        selected=self.view.selected
+        index=-1
+        if selected is not None and 0<=selected<len(pins) and pins[selected][0]==self.dim:
+            index=self.atlas.color_index(pins[selected])
+        if getattr(self,'palette',None)==index:
+            return
+        for i in range(16):
+            self.ctrl('/color%d/on'%i).SetVisible(i==index,False)
+        self.palette=index
 
     def visibility(self):
         # Visibility is a function of current UI state, never render progress.
@@ -368,6 +387,19 @@ class MapHUD(api.GetScreenNodeCls()):
             return
         v = self.view
         pins = self.atlas.pins
+        if a.startswith('color'):
+            idx = int(a[5:])
+            if v.selected is not None and 0<=v.selected<len(pins) and pins[v.selected][0]==self.dim:
+                self.atlas.colors[self.atlas.pin_key(pins[v.selected])] = idx
+                self.atlas.state()
+                self.tell('颜色已更改')
+                self.sync_palette()
+                if self.big:
+                    self.UpdateScreen(False)
+                self.overlay_time = 0
+            else:
+                self.tell('请先选择路标')
+            return
         if a=='home':
             v.follow(self.pos)
             v.shift,v.selected = 0,None
@@ -437,14 +469,58 @@ class MapHUD(api.GetScreenNodeCls()):
             else:
                 self.tell('请先选择路标')
         elif a=='paste':
-            p = parse_pin(self.sys.game.GetClipboardContent(),self.dim)
+            clip = self.sys.game.GetClipboardContent()
+            if isinstance(clip,bytes):
+                clip = clip.decode('utf8','ignore')
+            p = parse_pin(clip,self.dim)
             if p is not None:
                 v.selected = self.atlas.add(self.dim,p)
                 v.follow(p)
                 v.track = False
                 self.tell('已导入 %d %d %d'%p)
             else:
-                self.tell('请复制当前维度的 Diorama 坐标')
+                shared = parse_xaero(clip)
+                now = time.time()
+                if shared is None:
+                    self.tell('请复制当前维度的 Diorama 坐标或 Xaero 分享码')
+                elif shared['dimension'] != self.dim:
+                    self.share_pending = None
+                    self.tell('分享码属于其他维度，无法在当前维度添加')
+                else:
+                    height_unknown = shared['y'] is None
+                    yy = int(self.pos[1]) if height_unknown else shared['y']
+                    if abs(shared['x'])>30000000 or abs(shared['z'])>30000000 or not (-512<=yy<=1024):
+                        self.tell('分享码坐标超出本地范围')
+                    else:
+                        key = (clip, yy)
+                        if self.share_pending==key and now<self.share_time:
+                            v.selected = self.atlas.add(
+                                self.dim,(shared['x'],yy,shared['z']),
+                                name=shared['name'],color_index=shared['palette'])
+                            v.follow((shared['x'],yy,shared['z']))
+                            v.track = False
+                            self.share_pending = None
+                            self.tell(u'已添加 %s'%shared['name'])
+                        else:
+                            self.share_pending = key
+                            self.share_time = now+8.0
+                            height = (u'高度未知，使用当前 Y=%d'%yy if height_unknown
+                                      else u'Y=%d'%yy)
+                            self.tell(u'预览：%s  %d %d %d  %s；再点粘贴确认'%(
+                                shared['name'],shared['x'],yy,shared['z'],height))
+        elif a=='share':
+            if v.selected is not None and 0<=v.selected<len(pins) and pins[v.selected][0]==self.dim:
+                pin = pins[v.selected]
+                name = self.atlas.name(pin) or (u'死亡点' if pin[4] else u'路标')
+                text = format_xaero(name,self.pin_initials(pin,v.selected),
+                                    pin[1],pin[2],pin[3],self.atlas.color(pin),self.dim)
+                if text:
+                    ok = self.sys.game.SetClipboardContent(text)
+                    self.tell(u'已复制 Xaero 分享码' if ok else u'复制失败')
+                else:
+                    self.tell(u'该维度或坐标不支持分享码')
+            else:
+                self.tell(u'请先选择路标')
         elif a in ('copy','tp'):
             p = pins[v.selected][1:4] if v.selected is not None else (self.pos if v.track else self.target())
             if p:
@@ -484,6 +560,23 @@ class MapHUD(api.GetScreenNodeCls()):
                  'night','grid','fog','danger','slime'):
             self.invalidate()
         self.overlay_time=0
+        if self.big:
+            was=self.palette
+            self.sync_palette()
+            if was!=self.palette:
+                self.UpdateScreen(False)
+
+    def pin_initials(self,pin,idx):
+        name = self.atlas.name(pin)
+        if not name:
+            return str(idx+1)
+        out = ''
+        for word in name.split():
+            if word:
+                out += word[0].upper()
+                if len(out) >= 2:
+                    break
+        return out or str(idx+1)
 
     def target(self):
         if self.frame:
@@ -817,18 +910,6 @@ class MapHUD(api.GetScreenNodeCls()):
                 self.ctrl('/map/cross').SetVisible(not v.track)
                 self.switches['cross']=v.track
         # Draw order of the original map: mobs, then waypoints, then other players.
-        def initials(pin, idx):
-            name = self.atlas.name(pin)
-            if not name:
-                return str(idx+1)
-            out = ''
-            for word in name.split():
-                if word:
-                    out += word[0].upper()
-                    if len(out) >= 2:
-                        break
-            return out or str(idx+1)
-
         def label_colour(rgb):
             lum = .299*rgb[0] + .587*rgb[1] + .114*rgb[2]
             return (16/255.,20/255.,24/255.) if lum > 160 else (1.,1.,1.)
@@ -873,22 +954,52 @@ class MapHUD(api.GetScreenNodeCls()):
                 (players if kind=='player' else mobs).append(record)
         pins = []
         if self.opt['pins']:
+            raw_pins = []
             for idx, p in enumerate(self.atlas.pins):
                 if p[0] != self.dim:
                     continue
-                at = icon_pos(v, p[1:4])
-                if not at:
-                    continue
+                x, y, size, clamped, angle = pin_position(v, p[1:4], self.unit, self.big)
                 rgb = self.atlas.color(p)
                 color = tuple(c/255. for c in rgb)
-                text = u'\u271d' if p[4] else initials(p, idx)
-                pins.append(dict(role='pin', kind='pin', key=idx, idx=idx,
-                                 selected=(v.selected == idx),
-                                 at=(at[0]*self.unit, at[1]*self.unit), size=10.0,
-                                 clamped=False, sprite='textures/ui/diorama_disc',
-                                 color=color, text=text, text_color=label_colour(rgb),
-                                 alpha=1.0, tip=None, name=self.atlas.name(p),
-                                 dist=distance(p[1:4])))
+                text = u'\u271d' if p[4] else self.pin_initials(p, idx)
+                entry = dict(role='pin', kind='pin', key=idx, idx=idx,
+                             selected=(v.selected == idx),
+                             at=(x*self.unit, y*self.unit), size=size,
+                             clamped=clamped, angle=angle,
+                             sprite='textures/ui/diorama_disc', color=color,
+                             text=text, text_color=label_colour(rgb),
+                             alpha=1.0, tip=None, name=self.atlas.name(p),
+                             dist=distance(p[1:4]))
+                if clamped:
+                    entry['segment'] = pin_segment(v, x, y, self.unit, self.big)
+                raw_pins.append(entry)
+            groups = {}
+            keep = []
+            for entry in raw_pins:
+                if not entry['clamped']:
+                    keep.append(entry)
+                    continue
+                seg = entry['segment']
+                chosen = groups.get(seg)
+                if chosen is None:
+                    groups[seg] = entry
+                else:
+                    def rank(e):
+                        return (0 if e.get('selected') else 1, e['dist'], e['key'])
+                    if rank(entry) < rank(chosen):
+                        groups[seg] = entry
+            keep.extend(groups.values())
+            for entry in keep:
+                if entry['clamped']:
+                    size = entry['size']
+                    angle = entry['angle']
+                    ii = int(math.floor(angle/(math.pi/4)+.5)) % 8
+                    tip_size = max(6.0, float(int(round(size*0.55+2.0))))
+                    tip_center = (entry['at'][0] + math.cos(angle)*size*0.62,
+                                  entry['at'][1] + math.sin(angle)*size*0.62)
+                    entry['tip'] = ('textures/ui/diorama_pinarrow%d'%ii,
+                                    entry['color'], tip_center, tip_size)
+                pins.append(entry)
         icons = choose_icons(mobs, pins, players, v.selected, 32)
         index = 0
         refresh = False

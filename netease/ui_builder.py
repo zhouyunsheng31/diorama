@@ -1,5 +1,12 @@
 """Mobile UI. All offsets and sizes are logical Bedrock UI units."""
-TEX = 'textures/ui/diorama_white'
+import os
+import sys
+_PACK = os.path.join(os.path.dirname(os.path.abspath(__file__)),'behavior_pack')
+if _PACK not in sys.path:
+    sys.path.insert(0,_PACK)
+from DioramaScripts.atlas import PALETTE
+
+TEX = 'textures/ui/diorama_white' 
 INK = [.047,.092,.13]
 PANEL = [.076,.15,.19]
 TEAL = [.09,.54,.52]
@@ -11,10 +18,10 @@ BUTTONS = [('close','返回'),('home','居中'),('plus','+ 放大'),('minus','- 
            ('pin','新建'),('next','下一个'),('delete','删除'),('copy','复制'),
            ('grid','区块'),('night','昼夜'),('radar','雷达'),('pins','路标'),
            ('fog','雾效'),('shade','光影'),('danger','暗区'),('hud','小图'),
-           ('slime','史莱姆'),('mark','导航'),('paste','粘贴'),('tp','复制传送指令'),
-           ('hd','原画'),('radarPlayers','玩家'),('radarHostile','敌对'),
+           ('slime','史莱姆'),('mark','导航'),('paste','粘贴'),('tp','传送指令'),
+           ('share','分享码'),('hd','原画'),('radarPlayers','玩家'),('radarHostile','敌对'),
            ('radarNeutral','中立'),('radarPassive','被动'),('radarRange','高度'),
-           ('viewtab','地图'),('pintab','路标'),('layertab','图层')]
+           ('viewtab','地图'),('pintab','路标'),('layertab','图层')] + [('color%d'%i,'') for i in range(16)]
 
 
 def node(kind,size,pos=(0,0),**kw):
@@ -62,6 +69,22 @@ def viewport(w,h,s):
                     {'track':node('panel',(3*w*s,3*h*s),enable_scissor_test=True,controls=grid)}])
 
 
+def swatch(rgb,x,y,w=8,h=8):
+    def img(color):
+        return node('image',(w,h),texture=TEX,color=color,alpha=1)
+    base=[c/255. for c in rgb]
+    states=[{'default':img(base),'hover':img([min(1,c+.12) for c in base]),
+             'pressed':img([max(0,c-.15) for c in base])},
+            {'on':node('panel',(w,h),layer=3,visible=False,controls=[
+                {'t':rect(0,0,w,1,[1,1,1],1)},{'b':rect(0,h-1,w,1,[1,1,1],1)},
+                {'l':rect(0,0,1,h,[1,1,1],1)},{'r':rect(w-1,0,1,h,[1,1,1],1)}])},
+            {'title':label('',w,8,0,0,scale=.5)}]
+    return node('button',(w,h),(x,y),controls=states,layer=12,visible=False,
+                default_control='default',hover_control='hover',pressed_control='pressed',
+                button_mappings=[{'from_button_id':k,'to_button_id':'button.diorama',
+                                  'mapping_type':'pressed'} for k in ('button.menu_select','button.menu_ok')])
+
+
 def sidebar(children):
     names=dict(BUTTONS)
     def add(key,x,y,w,h=19,page=0,accent=False,switch=False):
@@ -80,13 +103,16 @@ def sidebar(children):
     for i,key in enumerate(('up','down','quality','hd')):
         add(key,269+47*(i%2),165+24*(i//2),45,21,switch=i>=2)
     for i,key in enumerate(('pin','next','mark','delete','copy','paste')):
-        add(key,269+47*(i%2),54+24*(i//2),45,21,1,key=='pin')
-    add('tp',269,126,92,20,1)
-    children.append({'namebox':node('edit_box',(92,21),(269,162),layer=10,visible=False,
-                     max_length=16,text_box_name='diorama_name',text_control='value',
-                     controls=[{'bg':rect(0,0,92,21,INK)},{'value':label('',89,11,1,5)}])})
-    children.append({'namehint':label('路标名称',92,11,269,149,visible=False,color=PALE)})
-    children.append({'rename':button('保存名称',269,187,92,22,True,False)})
+        add(key,269+47*(i%2),52+20*(i//2),45,18,1,key=='pin')
+    add('tp',269,112,45,18,1)
+    add('share',316,112,45,18,1)
+    children.append({'namehint':label('路标名称',92,9,269,132,visible=False,color=PALE,scale=.8)})
+    children.append({'namebox':node('edit_box',(92,18),(269,142),layer=10,visible=False,
+                     max_length=32,text_box_name='diorama_name',text_control='value',
+                     controls=[{'bg':rect(0,0,92,18,INK)},{'value':label('',89,10,1,4)}])})
+    children.append({'rename':button('保存名称',269,162,92,18,True,False)})
+    for i in range(16):
+        children.append({'color%d'%i:swatch(PALETTE[i],296+10*(i%4),180+10*(i//4))})
     rows=(('shade','night'),('radar','pins'),('fog','grid'),('slime','danger'),
           ('hud','radarRange'),('radarPlayers','radarHostile'),('radarNeutral','radarPassive'))
     for row,keys in enumerate(rows):
