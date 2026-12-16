@@ -105,3 +105,5 @@ if __name__=='__main__':
     finish(h)
     h.overlay('me',(0,92,-16),1)
     render(game,ROOT/'v06-birch.png')
+    import fog_preview
+    fog_preview.render(ROOT/'v06-fog.png')

@@ -8,6 +8,7 @@ from DioramaScripts.stream import Bank
 from DioramaScripts.accelerated import Guide
 from DioramaScripts.renderer import AIR, WATER, C, S, mix
 from DioramaScripts.fidelity import material, emission, display, effective_rgb
+from DioramaScripts import fog as fogmod
 
 EDGE = 4
 MIST = (210, 215, 228)
@@ -162,6 +163,10 @@ class LiveFrame(Frame):
                 min(320 if self.dim==0 else 256,max(122,self.pos[1]+48)))
         self.style=tuple(self.opt[k] for k in ('hd','quality','shade','night','grid','slime','danger','fog'))+(
             int(self.night*12) if self.opt['night'] else 0,)
+        self.fog_anim=False
+        self.fog=fogmod.FogField(v.w,v.h,self.x0,self.y0,self.scale,
+                                 not self.surface,not self.opt['quality'],now,
+                                 unit=4 if v.w==64 else 2)
 
     def cell(self,i,j):
         return self.targets.cell(i,j)
@@ -300,7 +305,13 @@ class LiveFrame(Frame):
                         rgb=ground_color(name,False,'')[0]
                     return mix(rgb,(22,39,64),self.night*.6) if self.opt['night'] else rgb
         cached=self.atlas.read(self.name,u,v,self.scale)
-        return cached[0] if cached else (MIST if self.surface else CAVE_MIST)
+        if cached:
+            return cached[0]
+        if not self.opt['fog']:
+            return fogmod.DARK
+        return fogmod.sample_point(u,v,self.scale,not self.surface,
+                                   not self.opt['quality'],self.now,
+                                   unit=4 if self.view.w==64 else 2)
 
     def sample_live(self,gx,gy):
         s=self.scale
@@ -329,14 +340,19 @@ class LiveFrame(Frame):
                 tex=FLAME if emits else ROCK
             if hit is not None:
                 self.hits+=1
+                self.fog.mark(gx,gy)
                 if s>=1 or (gx%int(1/s)==0 and gy%int(1/s)==0):
                     self.atlas.put(self.name,u,v,rgb,hit[1])
         if hit is None:
             saved=self.atlas.read(self.name,u,v,s)
             if saved is None:
-                return ((MIST if self.surface else CAVE_MIST) if self.opt['fog'] else (16,23,30)),None,PLAIN
+                if not self.opt['fog']:
+                    return fogmod.DARK,None,PLAIN
+                self.fog_anim=True
+                return self.fog.color(gx,gy),None,PLAIN
             rgb,y=saved
             hit=world(u,v,y)
+            self.fog.mark(gx,gy)
         a,b,c=hit
         if self.night and self.opt['night'] and not emits:
             rgb=mix(rgb,(15,24,53),self.night*(1-self.scene.glow(a,b+1,c))*.64)
@@ -468,6 +484,7 @@ class Board(object):
                 key=f.tile_key(tx,ty)
                 data=f.terrain.lookup(key,f.now)
                 if data is not None and slot.data is data and not slot.covered:
+                    f.fog.mark_tile(tx,ty,data)
                     f.tiles[tx,ty]=data
                     f.reused+=16
                     f.drawn+=1
@@ -492,10 +509,16 @@ class Board(object):
                     if not f.surface:
                         yield
                 data=tuple(pixels)
-                ttl=1 if any(p[1] is None for p in data) else 10+(tx*11+ty*7)%6
+                unknown=any(p[1] is None for p in data)
+                if unknown:
+                    ttl=(0.6 if f.opt['quality'] else 1.0) if f.opt['fog'] else 1
+                else:
+                    ttl=10+(tx*11+ty*7)%6
+                f.fog.mark_tile(tx,ty,data)
                 f.terrain.put(key,data,f.now+ttl)
             else:
                 f.reused+=16
+                f.fog.mark_tile(tx,ty,data)
             slot.paint(data)
             f.tiles[tx,ty]=data
             f.drawn+=1

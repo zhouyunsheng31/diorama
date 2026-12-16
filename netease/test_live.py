@@ -8,6 +8,7 @@ from ui_builder import ui, packed_ui
 from village import BirchForest
 from test_map import World
 from DioramaScripts.live import MIST
+from DioramaScripts import fog
 
 
 class Mobile(unittest.TestCase):
@@ -133,7 +134,12 @@ class Mobile(unittest.TestCase):
         with patch.object(t.client.time,'time',return_value=100):
             t.render()
             self.assertTrue(h.ctrl('/map').visible)
-            self.assertEqual(h.frame.cell(20,20),(MIST,None,0))
+            rgb,hit,tex=h.frame.cell(20,20)
+            self.assertIsNone(hit)
+            self.assertEqual(tex,0)
+            self.assertGreater(rgb[0],180)
+            self.assertLess(rgb[2]-rgb[0],30)
+            self.assertTrue(h.frame.fog_anim)
         t.sys.blocks=engine
         with patch.object(t.client.time,'time',return_value=102):
             t.render()

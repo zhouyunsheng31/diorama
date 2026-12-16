@@ -372,6 +372,11 @@ class MapHUD(api.GetScreenNodeCls()):
         self.pending = None
         self.overlay_time = 0
 
+    def next_delay(self):
+        if self.frame is not None and getattr(self.frame,'fog_anim',False):
+            return 0.6 if self.opt['quality'] else 1.0
+        return 1.2
+
     def action(self,args):
         a = (args.get('AddTouchEventParams') or {}).get('action') or args['ButtonPath'].split('/')[-1]
         if a in TABS:
@@ -693,7 +698,7 @@ class MapHUD(api.GetScreenNodeCls()):
                 except StopIteration:
                     self.job=None
                     self.failures=0
-                    self.deadline=time.time()+1.2
+                    self.deadline=time.time()+self.next_delay()
                     self.overlay_time=0
                     break
                 if time.time()-now>=.014 and (self.frame.drawn!=before or self.frame.drawn==self.frame.total):
@@ -709,7 +714,7 @@ class MapHUD(api.GetScreenNodeCls()):
             self.detail.step(time.time,end)
             if self.detail.task is None:
                 self.overlay_time=0
-                self.deadline=time.time()+1.2
+                self.deadline=time.time()+self.next_delay()
         elif self.detail.dirty:
             # Commit removed tiles before leaving this update, even when no
             # replacement work is queued. Never issue an extra strip flush

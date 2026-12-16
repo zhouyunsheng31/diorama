@@ -630,3 +630,100 @@ class CaveParity(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FogParity(unittest.TestCase):
+    def test_palettes_world_anchor_and_time(self):
+        from DioramaScripts import fog
+        surf = fog.sample_point(0, 0, 4.0, False, False, 0.0, unit=4, known=0.0)
+        self.assertGreater(surf[0], 170)
+        self.assertGreaterEqual(surf[2], surf[0])
+        self.assertLess(surf[2], 255)
+        cave = fog.sample_point(0, 0, 4.0, True, False, 0.0, unit=4, known=0.0)
+        self.assertLess(max(cave), 100)
+        self.assertGreaterEqual(cave[2], cave[0])
+        # Deterministic, world-anchored, and slow drift over time.
+        a = fog.sample_point(100.5, -42.25, 4.0, False, False, 0.0, unit=4, known=0.0)
+        b = fog.sample_point(100.5, -42.25, 4.0, False, False, 0.0, unit=4, known=0.0)
+        self.assertEqual(a, b)
+        later = fog.sample_point(100.5, -42.25, 4.0, False, False, 300.0, unit=4, known=0.0)
+        self.assertNotEqual(a, later)
+        other = fog.sample_point(0.0, 0.0, 4.0, False, False, 0.0, unit=4, known=0.0)
+        self.assertNotEqual(a, other)
+        # Two layers fast mode is still in the same palette.
+        fast = fog.sample_point(0, 0, 4.0, False, True, 0.0, unit=4, known=0.0)
+        self.assertGreater(fast[0], 170)
+        self.assertLess(fast[2], 255)
+
+    def test_soft_edge_rounding_and_cave_tunnel(self):
+        from DioramaScripts import fog
+        surface = fog.FogField(32, 24, 0, 0, 4.0, False, False, 10.0, unit=4)
+        for y in range(6, 18):
+            for x in range(8, 24):
+                surface.mark(x, y)
+        near_edge = surface.color(7, 12)
+        deep = surface.color(0, 0)
+        self.assertLess(sum(near_edge), sum(deep))
+        # Corners of a small known block are rounded off on the surface.
+        small = fog.FogField(16, 16, 0, 0, 4.0, False, False, 10.0, unit=4)
+        cave_small = fog.FogField(16, 16, 0, 0, 4.0, True, False, 10.0, unit=4)
+        for field in (small, cave_small):
+            for y in range(6, 9):
+                for x in range(6, 9):
+                    field.mark(x, y)
+            field._build_soft()
+        self.assertLess(small.soft[6 * 16 + 6], cave_small.soft[6 * 16 + 6])
+        self.assertEqual(cave_small.grid[6 * 16 + 6], 1)
+        # A one-cell cave tunnel stays solid; cave fog does not erode it.
+        tunnel = fog.FogField(32, 24, 0, 0, 4.0, True, False, 10.0, unit=4)
+        for x in range(4, 28):
+            tunnel.mark(x, 12)
+        tunnel._build_soft()
+        self.assertGreater(tunnel.soft[12 * 32 + 16], 0.3)
+        self.assertLess(sum(tunnel.color(16, 13)), sum(deep) + 20)
+
+    def test_live_unknown_fog_and_switch(self):
+        t = harness.Integration()
+        t.setUp()
+        base = t.sys.blocks
+        class Partial(object):
+            def GetTopBlockHeight(self, p):
+                x, z = p
+                if -46 <= x <= 4 and -40 <= z <= 8:
+                    return base.GetTopBlockHeight(p)
+                return None
+            def GetBlock(self, p):
+                return base.GetBlock(p)
+        t.sys.blocks = Partial()
+        h = t.open('MapHUD')
+        h.view.follow((0, 1, 0))
+        # Render the base map (no HD dependency).
+        for _ in range(400):
+            h.step()
+            if h.job is None:
+                break
+        unknown = [(i, j) for i in range(h.view.w) for j in range(h.view.h)
+                   if h.frame.cell(i, j)[1] is None]
+        known = [(i, j) for i in range(h.view.w) for j in range(h.view.h)
+                 if h.frame.cell(i, j)[1] is not None]
+        self.assertTrue(unknown)
+        self.assertTrue(known)
+        for i, j in unknown[:20]:
+            rgb, hit, tex = h.frame.cell(i, j)
+            self.assertIsNone(hit)
+            self.assertGreater(rgb[0], 150)
+            self.assertGreaterEqual(rgb[2], rgb[0])
+        self.assertTrue(h.frame.fog_anim)
+        self.assertLess(h.next_delay(), 0.7)
+        # Turning fog off keeps the unknown area a neutral dark cover.
+        h.opt['fog'] = 0
+        h.invalidate()
+        for _ in range(400):
+            h.step()
+            if h.job is None:
+                break
+        from DioramaScripts import fog
+        for i, j in unknown[:20]:
+            self.assertEqual(h.frame.cell(i, j), (fog.DARK, None, 0))
+        self.assertFalse(h.frame.fog_anim)
+        self.assertEqual(h.next_delay(), 1.2)
