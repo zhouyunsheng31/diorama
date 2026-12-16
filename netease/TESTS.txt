@@ -1,88 +1,100 @@
-test_changed_cave_light_invalidates_hd (test_exact.Tests.test_changed_cave_light_invalidates_hd) ... ok
-test_depth (test_exact.Tests.test_depth) ... ok
-test_detail_falls_back_on_ignored_resize (test_exact.Tests.test_detail_falls_back_on_ignored_resize) ... ok
-test_gamma (test_exact.Tests.test_gamma) ... ok
-test_one_pixel_edges (test_exact.Tests.test_one_pixel_edges) ... ok
-test_overlay (test_exact.Tests.test_overlay) ... ok
-test_sdk310_batch_layout (test_exact.Tests.test_sdk310_batch_layout) ... ok
-test_tiles (test_exact.Tests.test_tiles) ... ok
-test_unloaded_horizon (test_exact.Tests.test_unloaded_horizon) ... ok
-test_variant (test_exact.Tests.test_variant) ... ok
-test_navigation (test_integration.Integration.test_navigation) ... ok
-test_preview_without_runtime_resize (test_integration.Integration.test_preview_without_runtime_resize) ... ok
-test_reset (test_integration.Integration.test_reset) ... ok
-test_retry_after_transient_failure (test_integration.Integration.test_retry_after_transient_failure) ... ok
-test_sdk310_readout (test_integration.Integration.test_sdk310_readout) ... ok
-test_server (test_integration.Integration.test_server) ... ok
-test_unknown_light_is_not_dark (test_integration.Integration.test_unknown_light_is_not_dark) ... ok
-test_cached_frame (test_integration.Logic.test_cached_frame) ... ok
-test_cave (test_integration.Logic.test_cave) ... ok
-test_death (test_integration.Logic.test_death) ... ok
-test_light (test_integration.Logic.test_light) ... ok
-test_negative_cache (test_integration.Logic.test_negative_cache) ... ok
-test_panning (test_integration.Logic.test_panning) ... ok
-test_radar (test_integration.Logic.test_radar) ... ok
-test_radar_faces_and_pin_palette (test_integration.Logic.test_radar_faces_and_pin_palette) ... ok
-test_assets (test_integration.More.test_assets) ... ok
-test_edit (test_integration.More.test_edit) ... ok
-test_night (test_integration.More.test_night) ... ok
-test_parse (test_integration.More.test_parse) ... ok
-test_reuse (test_integration.More.test_reuse) ... ok
-test_slime (test_integration.More.test_slime) ... ok
-test_water_depth (test_integration.More.test_water_depth) ... ok
-test_zoom (test_integration.More.test_zoom) ... ok
-test_board_pages_and_image_sizes (test_live.Mobile.test_board_pages_and_image_sizes) ... ok
-test_deferred_texture_pass_survives_interrupt (test_live.Mobile.test_deferred_texture_pass_survives_interrupt) ... ok
-test_edit_invalidates_shared_terrain (test_live.Mobile.test_edit_invalidates_shared_terrain) ... ok
-test_follow_on_foot_under_the_canopy (test_live.Mobile.test_follow_on_foot_under_the_canopy) ... ok
-test_hud_survives_close_and_respects_switch (test_live.Mobile.test_hud_survives_close_and_respects_switch) ... ok
-test_negative_coordinates_wrap_and_rebase (test_live.Mobile.test_negative_coordinates_wrap_and_rebase) ... ok
-test_optional_texture_failure_keeps_colors (test_live.Mobile.test_optional_texture_failure_keeps_colors) ... ok
-test_slow_frame_sprint_turn_and_teleport (test_live.Mobile.test_slow_frame_sprint_turn_and_teleport) ... ok
-test_stream_default_in_both_views (test_live.Mobile.test_stream_default_in_both_views) ... ok
-test_templates_expand_as_designed (test_live.Mobile.test_templates_expand_as_designed) ... ok
-test_unavailable_then_loaded (test_live.Mobile.test_unavailable_then_loaded) ... ok
-test_zoom_out_still_samples_edges (test_live.Mobile.test_zoom_out_still_samples_edges) ... ok
-test_bridge (test_map.Tests.test_bridge) ... ok
-test_pack (test_map.Tests.test_pack) ... ok
-test_projection (test_map.Tests.test_projection) ... ok
-test_shadows (test_map.Tests.test_shadows) ... ok
-test_unknown (test_map.Tests.test_unknown) ... ok
-test_big_cave_and_transparent_roof (test_parity.CaveParity.test_big_cave_and_transparent_roof) ... ok
-test_hysteresis_unknown_manual_and_teleport (test_parity.CaveParity.test_hysteresis_unknown_manual_and_teleport) ... ok
-test_neighbour_roof_consensus (test_parity.CaveParity.test_neighbour_roof_consensus) ... ok
-test_caret_empty_string_transition (test_parity.RadarParity.test_caret_empty_string_transition) ... ok
-test_choose_icons_priority_and_layers (test_parity.RadarParity.test_choose_icons_priority_and_layers) ... ok
-test_kind_toggles_and_vertical_range (test_parity.RadarParity.test_kind_toggles_and_vertical_range) ... ok
-test_options_persist_and_validate (test_parity.RadarParity.test_options_persist_and_validate) ... ok
-test_player_names_cached_cleaned_and_overlap (test_parity.RadarParity.test_player_names_cached_cleaned_and_overlap) ... ok
-test_radar_bounds_is_bounded (test_parity.RadarParity.test_radar_bounds_is_bounded) ... ok
-test_slots_use_all_32_and_keep_players_and_selected (test_parity.RadarParity.test_slots_use_all_32_and_keep_players_and_selected) ... ok
-test_square_area_query_and_scan_throttle (test_parity.RadarParity.test_square_area_query_and_scan_throttle) ... ok
-test_colour_picker_ui_persists (test_parity.WaypointParity.test_colour_picker_ui_persists) ... ok
-test_default_names_colours_death_and_old_data (test_parity.WaypointParity.test_default_names_colours_death_and_old_data) ... ok
-test_edge_arrows_aggregate_selected_and_expose_name_rules (test_parity.WaypointParity.test_edge_arrows_aggregate_selected_and_expose_name_rules) ... ok
-test_pin_position_edge_clamp (test_parity.WaypointParity.test_pin_position_edge_clamp) ... ok
-test_share_and_paste_preview_confirm (test_parity.WaypointParity.test_share_and_paste_preview_confirm) ... ok
-test_ui_layers_and_palette_source (test_parity.WaypointParity.test_ui_layers_and_palette_source) ... ok
-test_xaero_text_codec_and_limits (test_parity.WaypointParity.test_xaero_text_codec_and_limits) ... ok
-test_acceleration_matches_individual_rays (test_stream.Streaming.test_acceleration_matches_individual_rays) ... ok
-test_fractional_ui_rounding (test_stream.Streaming.test_fractional_ui_rounding) ... ok
-test_migrate_once (test_stream.Streaming.test_migrate_once) ... ok
-test_no_child_support_keeps_guide (test_stream.Streaming.test_no_child_support_keeps_guide) ... ok
-test_parked_tile_refuses_replaced_raw_record (test_stream.Streaming.test_parked_tile_refuses_replaced_raw_record) ... ok
-test_reexposed_pool_cell_keeps_exact_geometry_and_alpha (test_stream.Streaming.test_reexposed_pool_cell_keeps_exact_geometry_and_alpha) ... ok
-test_retain_rebase_turn_and_teleport (test_stream.Streaming.test_retain_rebase_turn_and_teleport) ... ok
-test_returning_tile_reuses_checked_native_layout (test_stream.Streaming.test_returning_tile_reuses_checked_native_layout) ... ok
-test_limits (test_strips.Raster.test_limits) ... ok
-test_moving_columns (test_strips.Raster.test_moving_columns) ... ok
-test_repaint (test_strips.Raster.test_repaint) ... ok
-test_skip_air (test_strips.Raster.test_skip_air) ... ok
-test_static_preview_covers_every_pixel (test_strips.Raster.test_static_preview_covers_every_pixel) ... ok
-test_thin_surface (test_strips.Raster.test_thin_surface) ... ok
+test_changed_cave_light_invalidates_hd (test_exact.Tests) ... ok
+test_depth (test_exact.Tests) ... ok
+test_detail_falls_back_on_ignored_resize (test_exact.Tests) ... ok
+test_gamma (test_exact.Tests) ... ok
+test_one_pixel_edges (test_exact.Tests) ... ok
+test_overlay (test_exact.Tests) ... ok
+test_sdk310_batch_layout (test_exact.Tests) ... ok
+test_tiles (test_exact.Tests) ... ok
+test_unloaded_horizon (test_exact.Tests) ... ok
+test_variant (test_exact.Tests) ... ok
+test_navigation (test_integration.Integration) ... ok
+test_preview_without_runtime_resize (test_integration.Integration) ... ok
+test_reset (test_integration.Integration) ... ok
+test_retry_after_transient_failure (test_integration.Integration) ... ok
+test_sdk310_readout (test_integration.Integration) ... ok
+test_server (test_integration.Integration) ... ok
+test_unknown_light_is_not_dark (test_integration.Integration) ... ok
+test_cached_frame (test_integration.Logic) ... ok
+test_cave (test_integration.Logic) ... ok
+test_death (test_integration.Logic) ... ok
+test_light (test_integration.Logic) ... ok
+test_negative_cache (test_integration.Logic) ... ok
+test_panning (test_integration.Logic) ... ok
+test_radar (test_integration.Logic) ... ok
+test_radar_faces_and_pin_palette (test_integration.Logic) ... ok
+test_assets (test_integration.More) ... ok
+test_edit (test_integration.More) ... ok
+test_night (test_integration.More) ... ok
+test_parse (test_integration.More) ... ok
+test_reuse (test_integration.More) ... ok
+test_slime (test_integration.More) ... ok
+test_water_depth (test_integration.More) ... ok
+test_zoom (test_integration.More) ... ok
+test_board_pages_and_image_sizes (test_live.Mobile) ... ok
+test_deferred_texture_pass_survives_interrupt (test_live.Mobile) ... ok
+test_edit_invalidates_shared_terrain (test_live.Mobile) ... ok
+test_follow_on_foot_under_the_canopy (test_live.Mobile) ... ok
+test_hud_survives_close_and_respects_switch (test_live.Mobile) ... ok
+test_negative_coordinates_wrap_and_rebase (test_live.Mobile) ... ok
+test_optional_texture_failure_keeps_colors (test_live.Mobile) ... ok
+test_slow_frame_sprint_turn_and_teleport (test_live.Mobile) ... ok
+test_stream_default_in_both_views (test_live.Mobile) ... ok
+test_templates_expand_as_designed (test_live.Mobile) ... ok
+test_unavailable_then_loaded (test_live.Mobile) ... ok
+test_zoom_out_still_samples_edges (test_live.Mobile) ... ok
+test_bridge (test_map.Tests) ... ok
+test_pack (test_map.Tests) ... ok
+test_projection (test_map.Tests) ... ok
+test_shadows (test_map.Tests) ... ok
+test_unknown (test_map.Tests) ... ok
+test_big_cave_and_transparent_roof (test_parity.CaveParity) ... ok
+test_hysteresis_unknown_manual_and_teleport (test_parity.CaveParity) ... ok
+test_neighbour_roof_consensus (test_parity.CaveParity) ... ok
+test_live_unknown_fog_and_switch (test_parity.FogParity) ... ok
+test_palettes_world_anchor_and_time (test_parity.FogParity) ... ok
+test_soft_edge_rounding_and_cave_tunnel (test_parity.FogParity) ... ok
+test_caret_empty_string_transition (test_parity.RadarParity) ... ok
+test_choose_icons_priority_and_layers (test_parity.RadarParity) ... ok
+test_kind_toggles_and_vertical_range (test_parity.RadarParity) ... ok
+test_options_persist_and_validate (test_parity.RadarParity) ... ok
+test_player_names_cached_cleaned_and_overlap (test_parity.RadarParity) ... ok
+test_radar_bounds_is_bounded (test_parity.RadarParity) ... ok
+test_slots_use_all_32_and_keep_players_and_selected (test_parity.RadarParity) ... ok
+test_square_area_query_and_scan_throttle (test_parity.RadarParity) ... ok
+test_custom_initials_persist_and_share (test_parity.WaypointExtras) ... ok
+test_hide_toggle_persists_and_skips_overlay (test_parity.WaypointExtras) ... ok
+test_layout_shared_and_long_press_waypoint (test_parity.WaypointExtras) ... ok
+test_colour_picker_ui_persists (test_parity.WaypointParity) ... ok
+test_default_names_colours_death_and_old_data (test_parity.WaypointParity) ... ok
+test_edge_arrows_aggregate_selected_and_expose_name_rules (test_parity.WaypointParity) ... ok
+test_pin_position_edge_clamp (test_parity.WaypointParity) ... ok
+test_share_and_paste_preview_confirm (test_parity.WaypointParity) ... ok
+test_ui_layers_and_palette_source (test_parity.WaypointParity) ... ok
+test_xaero_text_codec_and_limits (test_parity.WaypointParity) ... ok
+test_apply_face_and_failures (test_probe.ProbeTests) ... ok
+test_build_normal_and_probe_pack (test_probe.ProbeTests) ... ok
+test_doll_plan_and_render_fallback (test_probe.ProbeTests) ... ok
+test_light_helpers (test_probe.ProbeTests) ... ok
+test_rule_codes_and_parse (test_probe.ProbeTests) ... ok
+test_server_sample_light (test_probe.ProbeTests) ... ok
+test_acceleration_matches_individual_rays (test_stream.Streaming) ... ok
+test_fractional_ui_rounding (test_stream.Streaming) ... ok
+test_migrate_once (test_stream.Streaming) ... ok
+test_no_child_support_keeps_guide (test_stream.Streaming) ... ok
+test_parked_tile_refuses_replaced_raw_record (test_stream.Streaming) ... ok
+test_reexposed_pool_cell_keeps_exact_geometry_and_alpha (test_stream.Streaming) ... ok
+test_retain_rebase_turn_and_teleport (test_stream.Streaming) ... ok
+test_returning_tile_reuses_checked_native_layout (test_stream.Streaming) ... ok
+test_limits (test_strips.Raster) ... ok
+test_moving_columns (test_strips.Raster) ... ok
+test_repaint (test_strips.Raster) ... ok
+test_skip_air (test_strips.Raster) ... ok
+test_static_preview_covers_every_pixel (test_strips.Raster) ... ok
+test_thin_surface (test_strips.Raster) ... ok
 
 ----------------------------------------------------------------------
-Ran 82 tests in 27.162s
+Ran 94 tests in 43.591s
 
 OK
 [DioramaCN] detail disabled: ValueError('detail GetSize mismatch: (3, 3) vs (4.0, 4.0)')
@@ -123,13 +135,17 @@ OK
 [DioramaCN] UI ready
 [DioramaCN] UI ready
 [DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
 [DioramaCN] HD using whole UI units: ValueError('detail GetSize mismatch: (0, 0) vs (0.5, 0.5)')
-[DioramaCN] MapHUD firstHD=0.111s fullHD=1.646s fold=2
+[DioramaCN] MapHUD firstHD=0.172s fullHD=2.498s fold=2
 [DioramaCN] UI ready
 [DioramaCN] HD fallback: ValueError('HD tile unavailable')
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.110s fullHD=1.615s fold=1
+[DioramaCN] MapHUD firstHD=0.167s fullHD=2.633s fold=1
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.083s fullHD=0.396s fold=1
+[DioramaCN] MapHUD firstHD=0.141s fullHD=1.168s fold=1
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.082s fullHD=1.626s fold=1
+[DioramaCN] MapHUD firstHD=0.142s fullHD=2.721s fold=1
