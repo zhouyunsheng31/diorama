@@ -33,12 +33,15 @@ test_water_depth (test_integration.More) ... ok
 test_zoom (test_integration.More) ... ok
 test_board_pages_and_image_sizes (test_live.Mobile) ... ok
 test_deferred_texture_pass_survives_interrupt (test_live.Mobile) ... ok
+test_device_ready_and_optional_lite_preset (test_live.Mobile) ... ok
 test_edit_invalidates_shared_terrain (test_live.Mobile) ... ok
 test_follow_on_foot_under_the_canopy (test_live.Mobile) ... ok
 test_hud_survives_close_and_respects_switch (test_live.Mobile) ... ok
+test_native_limits_even_with_frozen_clock (test_live.Mobile) ... ok
 test_negative_coordinates_wrap_and_rebase (test_live.Mobile) ... ok
 test_optional_texture_failure_keeps_colors (test_live.Mobile) ... ok
 test_slow_frame_sprint_turn_and_teleport (test_live.Mobile) ... ok
+test_stationary_hd_defers_live_refresh_until_pass_done_or_45s (test_live.Mobile) ... ok
 test_stream_default_in_both_views (test_live.Mobile) ... ok
 test_templates_expand_as_designed (test_live.Mobile) ... ok
 test_unavailable_then_loaded (test_live.Mobile) ... ok
@@ -78,6 +81,8 @@ test_doll_plan_and_render_fallback (test_probe.ProbeTests) ... ok
 test_light_helpers (test_probe.ProbeTests) ... ok
 test_rule_codes_and_parse (test_probe.ProbeTests) ... ok
 test_server_sample_light (test_probe.ProbeTests) ... ok
+test_same_tile_redraw_reuses_cell_geometry (test_stream.StreamWrites) ... ok
+test_unchanged_redraw_skips_native_writes (test_stream.StreamWrites) ... ok
 test_acceleration_matches_individual_rays (test_stream.Streaming) ... ok
 test_fractional_ui_rounding (test_stream.Streaming) ... ok
 test_migrate_once (test_stream.Streaming) ... ok
@@ -86,6 +91,7 @@ test_parked_tile_refuses_replaced_raw_record (test_stream.Streaming) ... ok
 test_reexposed_pool_cell_keeps_exact_geometry_and_alpha (test_stream.Streaming) ... ok
 test_retain_rebase_turn_and_teleport (test_stream.Streaming) ... ok
 test_returning_tile_reuses_checked_native_layout (test_stream.Streaming) ... ok
+test_stationary_slow_pass_outlives_cache_ttl_but_not_edits (test_stream.Streaming) ... ok
 test_limits (test_strips.Raster) ... ok
 test_moving_columns (test_strips.Raster) ... ok
 test_repaint (test_strips.Raster) ... ok
@@ -94,7 +100,7 @@ test_static_preview_covers_every_pixel (test_strips.Raster) ... ok
 test_thin_surface (test_strips.Raster) ... ok
 
 ----------------------------------------------------------------------
-Ran 94 tests in 43.591s
+Ran 100 tests in 43.056s
 
 OK
 [DioramaCN] detail disabled: ValueError('detail GetSize mismatch: (3, 3) vs (4.0, 4.0)')
@@ -106,6 +112,11 @@ OK
 [DioramaCN] UI ready
 [DioramaCN] update failed, retry 1: RuntimeError('not loaded')
 [DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] UI ready
+[DioramaCN] 0.6.0 target=3.10 engine=? minecraft=?
+[DioramaCN] UI ready
+[DioramaCN] 0.6.0 target=3.10 engine=? minecraft=?
 [DioramaCN] UI ready
 [DioramaCN] UI ready
 [DioramaCN] UI ready
@@ -139,13 +150,17 @@ OK
 [DioramaCN] UI ready
 [DioramaCN] UI ready
 [DioramaCN] UI ready
+[DioramaCN] MapHUD firstHD=0.255s fullHD=3.117s fold=1
+[DioramaCN] UI ready
 [DioramaCN] HD using whole UI units: ValueError('detail GetSize mismatch: (0, 0) vs (0.5, 0.5)')
-[DioramaCN] MapHUD firstHD=0.172s fullHD=2.498s fold=2
+[DioramaCN] MapHUD firstHD=0.207s fullHD=2.922s fold=2
 [DioramaCN] UI ready
 [DioramaCN] HD fallback: ValueError('HD tile unavailable')
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.167s fullHD=2.633s fold=1
+[DioramaCN] MapHUD firstHD=0.232s fullHD=2.919s fold=1
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.141s fullHD=1.168s fold=1
+[DioramaCN] MapHUD firstHD=0.161s fullHD=0.732s fold=1
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.142s fullHD=2.721s fold=1
+[DioramaCN] MapHUD firstHD=0.167s fullHD=2.652s fold=1
+[DioramaCN] UI ready
+[DioramaCN] MapHUD firstHD=0.154s fullHD=0.801s fold=1
