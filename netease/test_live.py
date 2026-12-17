@@ -302,6 +302,25 @@ class Mobile(unittest.TestCase):
         self.assertGreater(underneath,3)
         self.verify_view(h)
 
+    def test_stationary_hd_defers_live_refresh_until_pass_done_or_45s(self):
+        from DioramaScripts.live import Terrain
+        t=Terrain()
+        t.prepare(0,0.0,[],False)
+        t.heights[(1,2)]=5
+        t.until=9.0
+        t.prepare(0,9.0,[],True)
+        self.assertEqual(t.heights[(1,2)],5)
+        self.assertEqual(t.defer_since,9.0)
+        t.prepare(0,53.9,[],True)
+        self.assertEqual(t.heights[(1,2)],5)
+        t.prepare(0,54.1,[],True)
+        self.assertEqual(t.heights,{})
+        # A moved/edited frame (defer=False) still refreshes immediately.
+        t.heights[(3,4)]=7
+        t.until=0.0
+        t.prepare(0,60.0,[],False)
+        self.assertEqual(t.heights,{})
+
     def test_templates_expand_as_designed(self):
         import json
         plain=ui()

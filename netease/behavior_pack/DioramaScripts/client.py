@@ -771,7 +771,9 @@ class MapHUD(api.GetScreenNodeCls()):
             changes=getattr(sys,'changes',[])
             patches=[project(*item['pos']) for item in changes if item['dim']==dim]
             sys.changes=[]
-            self.terrain.prepare(dim,now,patches)
+            defer = (self.detail.task is not None and not moved and not edited
+                     and self.detail.progress<100)
+            self.terrain.prepare(dim,now,patches,defer)
             self.edit_counter=getattr(sys,'edits',0)
             layer=self.cave.update(sys.blocks,dim,pos,self.opt['mode'],v.shift,now)
             lights=sys.light if sys.light and sys.light['dim']==dim else None

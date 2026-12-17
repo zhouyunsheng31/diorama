@@ -161,3 +161,50 @@ class Streaming(unittest.TestCase):
         self.assertTrue(h.detail.disabled)
         self.assertTrue(h.ctrl('/map').visible)
         self.assertIsNotNone(h.frame.cell(20,20)[1])
+
+
+class StreamWrites(unittest.TestCase):
+    def test_unchanged_redraw_skips_native_writes(self):
+        writes=[]
+        class Counting(Widget):
+            def __init__(self):
+                Widget.__init__(self); self.alpha=1.0
+            def __getattribute__(self,name):
+                if name in ('SetPosition','SetSize','SetSpriteColor','SetAlpha','SetVisible'):
+                    writes.append(name)
+                return Widget.__getattribute__(self,name)
+        h=SimpleNamespace(CreateChildControl=lambda *a: Counting())
+        layer=Layer(Widget())
+        rows=[[None]*EDGE for _ in range(EDGE)]
+        rows[0][0]=(100,170,90,120)
+        rows[0][2]=(102,48,92,89)
+        self.assertEqual(len(list(layer.draw(h,rows,1,1))),2)
+        writes[:]=[]
+        # Identical state: no engine call and no slice consumed.
+        self.assertEqual(list(layer.draw(h,rows,1,1)),[])
+        self.assertEqual(writes,[])
+        rows[0][2]=(102,48,92,89)
+        rows[0][2]=(103,48,92,89)
+        self.assertTrue(len(list(layer.draw(h,rows,1,1)))>=1)
+        self.assertIn('SetSpriteColor',writes)
+
+    def test_same_tile_redraw_reuses_cell_geometry(self):
+        g,h,pos=setup('village')
+        finish(h)
+        d=h.detail
+        at=next(iter(d.requested))
+        raw,identity=d.keys(at)
+        layer=d.active[at]
+        # New record for the same world tile (e.g. TTL refresh).
+        new=d.bank.put(raw,layer.record[1],d.frame.now)
+        layer.record=None
+        layer.reuse_key=None
+        layer.hide()
+        d.active.pop(at)
+        d.park(layer)
+        with patch.object(Widget,'GetSize',side_effect=AssertionError('geometry changed')):
+            for count in d.tile(at,raw,identity):
+                pass
+            d.flush()
+        self.assertIs(d.active[at],layer)
+        self.assertTrue(layer.visible)

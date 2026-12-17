@@ -95,6 +95,7 @@ class Layer(object):
                 self.states.append(None)
             node=self.nodes[n]
             prev=self.states[n]
+            changed=fresh
             # Hidden pooled cells keep their actual geometry and colour. A
             # half-written cell is invalidated before touching the engine.
             if state!=prev:
@@ -110,8 +111,11 @@ class Layer(object):
                 if (not fresh and not prev) or (prev[2][3] if prev else 255)!=color[3]:
                     node.SetAlpha(color[3]/255)
                 self.states[n]=state
-            if not fresh and n>=used:node.SetVisible(True,False)
-            yield 1
+                changed=True
+            if not fresh and n>=used:
+                node.SetVisible(True,False)
+                changed=True
+            if changed:yield 1
         for node in self.nodes[len(new):used]:
             node.SetVisible(False,False)
             yield 1
@@ -149,6 +153,7 @@ class Stream(object):
         self.all=[]
         self.free=OrderedDict()
         self.free_exact={}
+        self.free_same={}
         self.active={}
         self.visible=False
         self.disabled=False
@@ -159,6 +164,7 @@ class Stream(object):
         self.work=self.raster=self.hud=self.frame=None
         self.free=OrderedDict()
         self.free_exact={}
+        self.free_same={}
         self.active.clear()
         self.all=[]
         self.commits=[]
@@ -173,6 +179,7 @@ class Stream(object):
         self.active.clear()
         self.free.clear()
         self.free_exact.clear()
+        self.free_same.clear()
         for layer in self.all:
             # Reset can follow a failed or rounded native layout.
             layer.group_checked=False
@@ -181,6 +188,7 @@ class Stream(object):
         self.visible=False
         self.origin=self.anchor=self.offset=self.key=self.work=self.task=self.frame=None
         self.pending=[]
+        self.pending_remaining=0
         self.progress=0
         self.retained=0
         self.direction=(0,0)
@@ -281,7 +289,7 @@ class Stream(object):
         queue=[]
         self.unknown=False
         self.retained=0
-        if self.raster and (f.scene.source is not self.raster.scene.source or f.now-self.sample_start>35 or len(self.raster.scene.surfaces)>14000
+        if self.raster and (f.scene.source is not self.raster.scene.source or f.now-self.sample_start>90 or len(self.raster.scene.surfaces)>14000
                             or len(self.raster.scene.heights)>65000 or len(self.raster.scene.blocks)>80000):
             self.raster=None
         for at in coords:
@@ -304,6 +312,7 @@ class Stream(object):
             queue.append((0 if at in self.requested else 1,priority,shown[0] if shown else 0,dist,at))
         queue.sort(reverse=True)
         self.pending=queue
+        self.pending_remaining=sum(1 for item in queue if not item[0])
         self.update_progress()
         if self.dirty and not defer_flush:self.flush()
 
@@ -322,7 +331,7 @@ class Stream(object):
         self.work=None
 
     def update_progress(self):
-        remain=sum(1 for item in self.pending if not item[0])
+        remain=self.pending_remaining
         if self.work and self.work[0] in self.requested:
             remain+=1
         self.task=True if self.pending or self.work else None
@@ -372,16 +381,32 @@ class Stream(object):
         self.free[layer]=None
         if layer.reuse_key is not None:
             self.free_exact[layer.reuse_key]=layer
+        if layer.identity is not None:
+            self.free_same[layer.identity]=layer
 
-    def take(self,key):
+    def drop(self,layer):
+        if self.free_exact.get(layer.reuse_key) is layer:
+            del self.free_exact[layer.reuse_key]
+        if layer.identity is not None and self.free_same.get(layer.identity) is layer:
+            del self.free_same[layer.identity]
+
+    def take(self,key,identity=None):
         hit=self.free_exact.pop(key,None)
         if hit is not None:
             del self.free[hit]
+            self.drop(hit)
             return hit,True
+        if identity is not None:
+            layer=self.free_same.get(identity)
+            if layer is not None and layer in self.free:
+                del self.free[layer]
+                self.drop(layer)
+                # Same world tile with a freshly baked record: redraw in
+                # place so identical rectangles need no native writes.
+                return layer,False
         if self.free:
             layer,_=self.free.popitem()
-            if self.free_exact.get(layer.reuse_key) is layer:
-                del self.free_exact[layer.reuse_key]
+            self.drop(layer)
             return layer,False
         return None,False
 
@@ -407,7 +432,7 @@ class Stream(object):
         layer=self.active.get(at)
         reused=False
         if layer is None:
-            layer,reused=self.take(key)
+            layer,reused=self.take(key,identity)
             if layer is None:
                 g=self.hud.CreateChildControl('diorama_cn.tile','t%d'%len(self.all),self.track,False)
                 if not g:raise ValueError('HD tile unavailable')
@@ -449,7 +474,10 @@ class Stream(object):
             for _ in range(1024):
                 if not self.work:
                     if not self.pending:break
-                    at=self.pending.pop()[-1]
+                    item=self.pending.pop()
+                    at=item[-1]
+                    if not item[0]:
+                        self.pending_remaining-=1
                     raw,identity=self.keys(at)
                     self.work=at,identity,self.bank.revision,self.tile(at,raw,identity)
                 try:

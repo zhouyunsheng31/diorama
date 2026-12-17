@@ -33,6 +33,7 @@ class Terrain(object):
         self.guide = None
         self.guide_cfg = None
         self.until = now+9
+        self.defer_since = None
         self.retry = now+1
         self.retry_heights = True
 
@@ -52,14 +53,26 @@ class Terrain(object):
         self.guide_cfg = cfg
         return guide
 
-    def prepare(self, dim, now, changes):
+    def prepare(self, dim, now, changes, defer=False):
         if dim!=self.dim:
             self.dim = dim
             self.tiles.clear()
             self.bank.tiles.clear()
             self.bank.revision+=1
             self.reset_samples(now)
-        if now>=self.until or len(self.blocks)>32000 or len(self.heights)>24000:
+        stale = now>=self.until or len(self.blocks)>32000 or len(self.heights)>24000
+        if stale and defer:
+            # A stationary HD pass shares the native read quota with the live
+            # map. Refreshing every 9 s clears all samples and makes both
+            # passes refetch the same terrain; wait for the pass to finish,
+            # but never stale the live map for more than 45 s.
+            if self.defer_since is None:
+                self.defer_since = now
+            if now-self.defer_since < 45:
+                stale = False
+            else:
+                self.defer_since = None
+        if stale:
             self.reset_samples(now)
         elif now>=self.retry:
             self.retry=now+1
