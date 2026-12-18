@@ -301,7 +301,7 @@ class Mobile(unittest.TestCase):
             with patch('time.time',side_effect=lambda:c.now):
                 h=t.open('MapHUD')
                 nxt=c.now
-                for _ in range(80):
+                for _ in range(320):
                     c.now=max(c.now,nxt); t0=c.now
                     h.step(); dt=c.now-t0
                     nxt=t0+max(1/30.0,dt)

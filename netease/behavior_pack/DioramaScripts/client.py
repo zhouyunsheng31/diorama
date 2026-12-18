@@ -242,6 +242,7 @@ class MapHUD(api.GetScreenNodeCls()):
         self.press = None
         self.deadline = self.overlay_time = self.save_time = 0
         self.last_move = 0
+        self.read_us = 3e-5
         self.retry_at = 0
         self.failures = 0
         self.icon_state = {}
@@ -818,6 +819,8 @@ class MapHUD(api.GetScreenNodeCls()):
             self.save_time=now+.25
 
     def advance(self,now):
+        tbase=time.time()
+        reads_before=self.reader.left
         if self.job is not None:
             uv_left=64
             for _ in range(96):
@@ -836,6 +839,12 @@ class MapHUD(api.GetScreenNodeCls()):
                     break
                 if self.reader.left<=16 or time.time()-now>=.0008:
                     break
+        used=reads_before-self.reader.left if reads_before is not None else 0
+        spent=time.time()-tbase
+        if used>0 and spent>0:
+            sample=spent/used
+            if sample<0.002:
+                self.read_us=min(0.002,max(2e-6,self.read_us*.7+sample*.3))
         moving = (now - self.last_move) < 0.35 if self.last_move else False
         if self.detail.task is not None and not moving:
             # Let the base map move first, keeping a small read reserve for
@@ -844,8 +853,12 @@ class MapHUD(api.GetScreenNodeCls()):
             # deadline based on the old start time kept HD at 0/100 forever.
             catchup=self.detail.progress<90
             if self.reader.left:
+                cap=int(.0005/max(2e-6,self.read_us))
+                cap=max(16,min(48,cap))
+                if self.reader.left>cap:
+                    self.reader.left=cap
                 t=time.time()
-                end=t+(.0012 if catchup else (.0008 if self.big else .0006))
+                end=t+(.0005 if catchup else (.0004 if self.big else .0003))
                 self.detail.step(time.time,end)
             if self.detail.task is None:
                 self.overlay_time=0

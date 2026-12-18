@@ -61,7 +61,7 @@ def finish(h):
     start=time.perf_counter()
     calls=0
     first=base=None
-    while calls<10000:
+    while calls<60000:
         h.last_move=0
         h.step()
         assert not h.detail.disabled

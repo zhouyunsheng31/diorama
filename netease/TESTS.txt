@@ -101,7 +101,7 @@ test_static_preview_covers_every_pixel (test_strips.Raster) ... ok
 test_thin_surface (test_strips.Raster) ... ok
 
 ----------------------------------------------------------------------
-Ran 101 tests in 67.778s
+Ran 101 tests in 54.391s
 
 OK
 [DioramaCN] detail disabled: ValueError('detail GetSize mismatch: (3, 3) vs (4.0, 4.0)')
@@ -152,17 +152,17 @@ OK
 [DioramaCN] UI ready
 [DioramaCN] UI ready
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.133s fullHD=3.038s fold=1
+[DioramaCN] MapHUD firstHD=0.208s fullHD=2.820s fold=1
 [DioramaCN] UI ready
 [DioramaCN] HD using whole UI units: ValueError('detail GetSize mismatch: (0, 0) vs (0.5, 0.5)')
-[DioramaCN] MapHUD firstHD=0.136s fullHD=2.773s fold=2
+[DioramaCN] MapHUD firstHD=0.256s fullHD=2.912s fold=2
 [DioramaCN] UI ready
 [DioramaCN] HD fallback: ValueError('HD tile unavailable')
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.155s fullHD=2.925s fold=1
+[DioramaCN] MapHUD firstHD=0.230s fullHD=3.056s fold=1
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.133s fullHD=0.720s fold=1
+[DioramaCN] MapHUD firstHD=0.250s fullHD=0.832s fold=1
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.120s fullHD=2.680s fold=1
+[DioramaCN] MapHUD firstHD=0.249s fullHD=2.845s fold=1
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.121s fullHD=0.702s fold=1
+[DioramaCN] MapHUD firstHD=0.225s fullHD=0.770s fold=1
