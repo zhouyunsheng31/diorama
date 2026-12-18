@@ -286,6 +286,29 @@ class Mobile(unittest.TestCase):
         self.assertEqual(h.terrain.bank.revision,2)
         self.verify_view(h)
 
+    def test_phone_read_latency_does_not_stall_hd(self):
+        # On a phone a single native read can push wall time past the
+        # update budget before the detail pass is reached. The stale
+        # start-time deadline used to keep HD at 0/100 forever.
+        t=self.t; src=t.sys.blocks
+        class Clock: now=1000.0
+        c=Clock()
+        oh,ob=src.GetTopBlockHeight,src.GetBlock
+        def gh(p): c.now+=0.0001; return oh(p)
+        def gb(p): c.now+=0.0001; return ob(p)
+        src.GetTopBlockHeight,src.GetBlock=gh,gb
+        try:
+            with patch('time.time',side_effect=lambda:c.now):
+                h=t.open('MapHUD')
+                nxt=c.now
+                for _ in range(80):
+                    c.now=max(c.now,nxt); t0=c.now
+                    h.step(); dt=c.now-t0
+                    nxt=t0+max(1/30.0,dt)
+                self.assertGreater(h.detail.progress,0)
+        finally:
+            src.GetTopBlockHeight,src.GetBlock=oh,ob
+
     def test_follow_on_foot_under_the_canopy(self):
         t=self.t
         w=t.sys.blocks

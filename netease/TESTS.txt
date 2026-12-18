@@ -40,6 +40,7 @@ test_hud_survives_close_and_respects_switch (test_live.Mobile) ... ok
 test_native_limits_even_with_frozen_clock (test_live.Mobile) ... ok
 test_negative_coordinates_wrap_and_rebase (test_live.Mobile) ... ok
 test_optional_texture_failure_keeps_colors (test_live.Mobile) ... ok
+test_phone_read_latency_does_not_stall_hd (test_live.Mobile) ... ok
 test_slow_frame_sprint_turn_and_teleport (test_live.Mobile) ... ok
 test_stationary_hd_defers_live_refresh_until_pass_done_or_45s (test_live.Mobile) ... ok
 test_stream_default_in_both_views (test_live.Mobile) ... ok
@@ -100,7 +101,7 @@ test_static_preview_covers_every_pixel (test_strips.Raster) ... ok
 test_thin_surface (test_strips.Raster) ... ok
 
 ----------------------------------------------------------------------
-Ran 100 tests in 43.056s
+Ran 101 tests in 67.778s
 
 OK
 [DioramaCN] detail disabled: ValueError('detail GetSize mismatch: (3, 3) vs (4.0, 4.0)')
@@ -150,17 +151,18 @@ OK
 [DioramaCN] UI ready
 [DioramaCN] UI ready
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.255s fullHD=3.117s fold=1
+[DioramaCN] UI ready
+[DioramaCN] MapHUD firstHD=0.133s fullHD=3.038s fold=1
 [DioramaCN] UI ready
 [DioramaCN] HD using whole UI units: ValueError('detail GetSize mismatch: (0, 0) vs (0.5, 0.5)')
-[DioramaCN] MapHUD firstHD=0.207s fullHD=2.922s fold=2
+[DioramaCN] MapHUD firstHD=0.136s fullHD=2.773s fold=2
 [DioramaCN] UI ready
 [DioramaCN] HD fallback: ValueError('HD tile unavailable')
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.232s fullHD=2.919s fold=1
+[DioramaCN] MapHUD firstHD=0.155s fullHD=2.925s fold=1
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.161s fullHD=0.732s fold=1
+[DioramaCN] MapHUD firstHD=0.133s fullHD=0.720s fold=1
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.167s fullHD=2.652s fold=1
+[DioramaCN] MapHUD firstHD=0.120s fullHD=2.680s fold=1
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.154s fullHD=0.801s fold=1
+[DioramaCN] MapHUD firstHD=0.121s fullHD=0.702s fold=1

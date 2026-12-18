@@ -753,6 +753,17 @@ class MapHUD(api.GetScreenNodeCls()):
         if not foot:
             return
         now=time.time()
+        if getattr(self,'block_source',None) is not sys.blocks:
+            # A replaced block source invalidates shared height/block caches
+            # (test/dev block reloads); keep stale None samples from hiding
+            # the new source.
+            self.block_source=sys.blocks
+            self.reader=ReadBudget(sys.blocks)
+            self.terrain.reset_samples(now)
+            self.terrain.tiles.clear()
+            self.terrain.bank.tiles.clear()
+            self.frame=self.key=self.job=None
+            self.detail.reset(True)
         if self.load_started is None:self.load_started=now
         pos=self.pos=coordinate(foot)
         v=self.view
@@ -772,7 +783,7 @@ class MapHUD(api.GetScreenNodeCls()):
             patches=[project(*item['pos']) for item in changes if item['dim']==dim]
             sys.changes=[]
             defer = (self.detail.task is not None and not moved and not edited
-                     and self.detail.progress<100)
+                     and 0<self.detail.progress<100)
             self.terrain.prepare(dim,now,patches,defer)
             self.edit_counter=getattr(sys,'edits',0)
             layer=self.cave.update(sys.blocks,dim,pos,self.opt['mode'],v.shift,now)
@@ -823,21 +834,19 @@ class MapHUD(api.GetScreenNodeCls()):
                     self.deadline=time.time()+self.next_delay()
                     self.overlay_time=0
                     break
-                if time.time()-now>=.0008:
+                if self.reader.left<=16 or time.time()-now>=.0008:
                     break
         moving = (now - self.last_move) < 0.35 if self.last_move else False
         if self.detail.task is not None and not moving:
-            # Let the base map move first. Retain in-flight original samples
-            # even when the player changes blocks on every update.
-            # Keep the per-update slice tiny so the game keeps 60 fps; HD
-            # texture detail fills in while standing still.
+            # Let the base map move first, keeping a small read reserve for
+            # the HD pass. Use a fresh wall-clock deadline: a phone update
+            # can spend longer than the budget before reaching here, and a
+            # deadline based on the old start time kept HD at 0/100 forever.
             catchup=self.detail.progress<90
-            end=now+(.0012 if catchup else (.0008 if self.big else .0006))
-            # Never add a costly first HD ray to an already late update.
-            if self.reader.left and time.time()<end:
+            if self.reader.left:
+                t=time.time()
+                end=t+(.0012 if catchup else (.0008 if self.big else .0006))
                 self.detail.step(time.time,end)
-            elif self.detail.dirty:
-                self.detail.flush()
             if self.detail.task is None:
                 self.overlay_time=0
                 self.deadline=time.time()+self.next_delay()

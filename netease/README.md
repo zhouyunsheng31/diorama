@@ -72,6 +72,7 @@ python3 review.py
 
 - 3.10 对照使用 [版本说明](https://mcwiki.easecation.net/mcdocs/1-ModAPI/更新信息/3.10.html) 与 [文档快照](https://github.com/EaseCation/netease-modsdk-wiki/tree/06df52fbc0592eb58170c468e3300a0d476c3980/docs/mcdocs/1-ModAPI)。audit310.py 检查 72 组接口或事件名称及执行端，不检查所有参数、引擎行为或设备限制。
 - live.py 与 client.py 为实时路径。test_live.py 模拟慢帧、负坐标跨界、移动转向、切屏、纹理中断、区块延迟加载和改块等情况。未加载区域会使用缓存或雾色。编辑事件当前只即时通知操作者，其他玩家看到的变化可能有延迟。
+- 手机慢读取回归：`test_live.py::test_phone_read_latency_does_not_stall_hd` 模拟每次方块读取 0.1ms，验证底图的每帧读取额度不会耗尽、高清细化不会因启用时已过期的截止时间而停在 HD 0/100；底图至少保留 16 次读取给原画层，原画层从当前时刻重新计算自己的小切片。
 - stream.py 调度原画，accelerated.py 加速采样，fidelity.py 和 detail.py 提供基础算法。compare_java.py 调用仓库原版 TileBaker、MapStyle、Projection，并通过模拟控件还原精细层的位置、色值和透明度。四个固定测试场景共 58,368 个像素与 Java 输出一致，见 [parity.json](parity.json)。双方共享测试世界、材质输入与发光参数。该结果只覆盖这些原画样本，不能推及实时渲染、真实资源、联机、光照或手机界面。
 - 实时地图和路标按存档、维度隔离，使用 diorama3_ 前缀。原画缓存只保存在内存。`face_table.py` 由 `python3 face_colors.py /path/to/client-26.3.jar` 重新生成（解析贴图均色、方块模型和群系 JSON/colormap）；仓库已提交 Java 26.3 生成结果，复现 verify_stream 对照时无需再下载 JAR。若目标换成基岩手机资源包，需要另写基岩 blocks/terrain_texture/biome 读取器，不要与 Java 原版风格混用。
 - 真机探针：`build_probe.py` 生成带独立开关的诊断包；正常包中 `probe_config.ENABLED = False`，不注册 Probe 系统、不增加资源。
