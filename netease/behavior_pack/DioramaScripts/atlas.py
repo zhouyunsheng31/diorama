@@ -271,7 +271,7 @@ class Atlas(object):
                 dirty.discard(key)
 
     def address(self, layer, u, v, level):
-        x, y = int(floor(u/level)), int(floor(v/level))
+        x, y = floor(u/level), floor(v/level)
         bx, by = x//32, y//32
         cache = self._addresses
         ck = layer, level, bx, by
@@ -286,13 +286,18 @@ class Atlas(object):
     def put(self, layer, u, v, rgb, height):
         # Each coarse cell holds one representative observed sample.
         value = str((height+512)*16777216 + rgb[0]*65536 + rgb[1]*256 + rgb[2])
-        iu, iv = int(floor(u)), int(floor(v))
+        iu, iv = floor(u), floor(v)
         address = self.address
         tile = self.tile
         dirty = self.dirty
+        tiles = self.tiles
         for level in LEVELS:
             key, cell = address(layer, u, v, level)
-            data = tile(key)
+            data = tiles.get(key)
+            if data is None:
+                data = tile(key)
+            else:
+                tiles.move_to_end(key)
             if level>1 and cell in data:
                 # Keep a stable representative unless reobserving its position.
                 if (iu%level or iv%level):
