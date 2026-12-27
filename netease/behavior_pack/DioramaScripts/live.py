@@ -155,8 +155,8 @@ class LiveFrame(Frame):
         self.now,self.terrain = now,terrain
         v=self.view
         self.scale=SCALES[v.zoom]
-        self.x0=int(round(v.u/self.scale))-v.w//2
-        self.y0=int(round(v.v/self.scale))-v.h//2
+        self.x0=round(v.u/self.scale)-v.w//2
+        self.y0=round(v.v/self.scale)-v.h//2
         self.tiles={}
         self.targets=HitMap(self)
         self.paints={}
@@ -308,7 +308,7 @@ class LiveFrame(Frame):
     def coarse(self,tx,ty):
         # A single underpainting sample per new tile. It is never persisted.
         u,v=(tx*EDGE+2)*self.scale,(ty*EDGE+2)*self.scale
-        x=int(floor(u))
+        x=floor(u)
         z=int(floor((v+self.pos[1]*C)/S))
         if self.surface and self.scale<=2 and abs(x-self.pos[0])<=72 and abs(z-self.pos[2])<=72:
             h=self.height(x,z)
@@ -334,7 +334,7 @@ class LiveFrame(Frame):
     def sample_live(self,gx,gy):
         s=self.scale
         u,v=(gx+.5)*s,(gy+.5)*s
-        x=int(floor(u))
+        x=floor(u)
         hit=None
         tex=PLAIN
         emits=False

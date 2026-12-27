@@ -156,7 +156,7 @@ class Detail(object):
             self.reset()
             return
         w,h=int(v.w*scale*4),int(v.h*scale*4)
-        x0,y0=int(round(v.u*4))-w//2,int(round(v.v*4))-h//2
+        x0,y0=round(v.u*4)-w//2,round(v.v*4)-h//2
         key=(frame.name,x0,y0,w,h,tuple(sorted(frame.opt.items())),int(frame.night*8),frame.lighting)
         if key==self.key and now-self.since<45:
             return

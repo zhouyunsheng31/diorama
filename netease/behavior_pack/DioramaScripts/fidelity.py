@@ -2,6 +2,7 @@
 from __future__ import division
 from math import sin, cos, radians, floor, exp
 from DioramaScripts.renderer import Scene, S, C, SKY, JITTER, WATER, AIR, pigment, mix, canonical, MISSING
+IS, IC = 1/S, 1/C
 
 try:
     from DioramaScripts.face_table import FACES, BLOCK_FACES, BIOMES
@@ -208,7 +209,7 @@ class FineScene(Scene):
         return value
 
     def blocked(self,x,y,z,dx,dy,dz,reach):
-        ix,iy,iz=int(floor(x)),int(floor(y)),int(floor(z))
+        ix,iy,iz=floor(x),floor(y),floor(z)
         sx=1 if dx>0 else -1
         sy=1 if dy>0 else -1
         sz=1 if dz>0 else -1
@@ -298,7 +299,7 @@ class FineScene(Scene):
 
     def surface(self,name,x,y,z,u,hy,hz,top,index):
         base=self.albedo(name,x,y,z,not top)
-        if self.category(name)==3:
+        if self.kinds.get(name)==3:
             a=1+.3*noise(x,y,z)
             base=(base[0]*a,base[1]*a*a,base[2]*a)
         if not self.shading:
@@ -320,7 +321,10 @@ class FineScene(Scene):
         direct=0 if self.blocked(u,by+.0001 if top else hy,hz if top else bz+.0001,
                                   sx,sy,sz,40) else .62*(1 if top else sz/sy)
         ambient=.34*ao*(1-.85*(1-(.15+.85*sky)))
-        shade=1+.22*max(-1,min(1,(hy-64)/64))
+        hv=(hy-64)/64
+        if hv>1:hv=1
+        elif hv<-1:hv=-1
+        shade=1+.22*hv
         e=self._em.get(name)
         if e is None:
             e=emission(name); self._em[name]=e
@@ -345,12 +349,12 @@ class FineScene(Scene):
         return tuple(b*(1-alpha)+c*light*alpha for b,c in zip(bottom,rgb))
 
     def trace(self,u,v,index):
-        x=int(floor(u))
+        x=floor(u)
         start=self.cut if self.cut is not None else (121 if self.roof else self.entry(x,v,self.max_y))
         bottom=max(self.min_y,start-48) if self.cut is not None else self.min_y
         origin=(v+start*C)/S
-        z,y=int(floor(origin)),start-1
-        ty,tz=1/S,(origin-z)/C
+        z,y=floor(origin),start-1
+        ty,tz=IS,(origin-z)/C
         top,skip=True,self.lit
         t,through,over,water=0,1,(0,0,0),None
         heights=self.heights
@@ -360,7 +364,6 @@ class FineScene(Scene):
         kinds=self.kinds
         em=self._em
         category=self.category
-        block=self.block
         surface=self.surface
         water_fn=self.water
         albedo=self.albedo
@@ -372,16 +375,29 @@ class FineScene(Scene):
                 heights[col]=h
             if h is None:return None
             if y>h:
-                name='air'
-            else:
-                p=(x,y,z)
-                value=blocks.get(p,MISSING)
-                if value is MISSING:
-                    raw=get_block(p)
-                    value=canonical(raw[0].split(':')[-1],raw[1] or 0) if raw and raw[0] else None
-                    blocks[p]=value
-                name=value
-                if name is None:return None
+                if skip:skip=False
+                # This column is all air above its top: walk the DDA down
+                # to its top (or to the next column) without block lookups.
+                while ty<tz and y>h and y>=bottom:
+                    y-=1
+                    t=ty
+                    ty+=IS
+                    top=True
+                if y<bottom:break
+                if y>h:
+                    z-=1
+                    t=tz
+                    tz+=IC
+                    top=False
+                    continue
+            p=(x,y,z)
+            value=blocks.get(p,MISSING)
+            if value is MISSING:
+                raw=get_block(p)
+                value=canonical(raw[0].split(':')[-1],raw[1] or 0) if raw and raw[0] else None
+                blocks[p]=value
+            name=value
+            if name is None:return None
             k=kinds.get(name)
             if k is None:
                 k=category(name)
@@ -410,12 +426,12 @@ class FineScene(Scene):
             if ty<tz:
                 y-=1
                 t=ty
-                ty+=1/S
+                ty+=IS
                 top=True
             else:
                 z-=1
                 t=tz
-                tz+=1/C
+                tz+=IC
                 top=False
         rgb=(.0065,.0068,.0085) if skip else (.01,.01,.015)
         if water:

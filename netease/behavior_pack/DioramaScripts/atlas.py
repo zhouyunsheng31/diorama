@@ -70,11 +70,11 @@ def number(n):
 
 
 def coordinate(pos):
-    return tuple(int(floor(n)) for n in pos)
+    return tuple(floor(n) for n in pos)
 
 
 def world(u, v, y):
-    return (int(floor(u)), y, int(floor((v+y*C)/S)))
+    return (floor(u), y, int(floor((v+y*C)/S)))
 
 
 class Atlas(object):
@@ -287,15 +287,25 @@ class Atlas(object):
         # Each coarse cell holds one representative observed sample.
         value = str((height+512)*16777216 + rgb[0]*65536 + rgb[1]*256 + rgb[2])
         iu, iv = floor(u), floor(v)
-        address = self.address
-        tile = self.tile
-        dirty = self.dirty
+        cache = self._addresses
         tiles = self.tiles
+        dirty = self.dirty
         for level in LEVELS:
-            key, cell = address(layer, u, v, level)
+            x = iu // level
+            y = iv // level
+            bx = x // 32
+            by = y // 32
+            ck = layer, level, bx, by
+            key = cache.get(ck)
+            if key is None:
+                key = 'diorama3_%s_%d_%s_%s' % (layer, level, number(bx), number(by))
+                if len(cache) > 4096:
+                    cache.clear()
+                cache[ck] = key
+            cell = CELL_KEYS[((y & 31) << 5) | (x & 31)]
             data = tiles.get(key)
             if data is None:
-                data = tile(key)
+                data = self.tile(key)
             else:
                 tiles.move_to_end(key)
             if level>1 and cell in data:

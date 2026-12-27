@@ -108,8 +108,8 @@ def place_labels(candidates, width, height, slots=NAME_SLOTS):
         if not text:
             continue
         w = min(width - 4, name_width(text))
-        tx = int(round(item['px'] - w/2.0))
-        ty = int(round(item['py'] + item['below']))
+        tx = round(item['px'] - w/2.0)
+        ty = round(item['py'] + item['below'])
         tx = max(2, min(width - 2 - w, tx))
         ty = max(2, min(height - 12, ty))
         rect = (tx - 2, ty - 1, w + 4, 10)
@@ -1191,7 +1191,7 @@ class MapHUD(api.GetScreenNodeCls()):
                     size = entry['size']
                     angle = entry['angle']
                     ii = int(math.floor(angle/(math.pi/4)+.5)) % 8
-                    tip_size = max(6.0, float(int(round(size*0.55+2.0))))
+                    tip_size = max(6.0, float(round(size*0.55+2.0)))
                     tip_center = (entry['at'][0] + math.cos(angle)*size*0.62,
                                   entry['at'][1] + math.sin(angle)*size*0.62)
                     entry['tip'] = ('textures/ui/diorama_pinarrow%d'%ii,

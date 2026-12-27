@@ -17,7 +17,7 @@ def sun_cone():
                 hi=min(40,(i+1)/-dx,(j+1)/dz)
                 if lo>hi:continue
                 a,b=out.get((-i,j),(1000,-1))
-                out[-i,j]=(min(a,int(floor(lo*dy))),max(b,int(floor(1+hi*dy))))
+                out[-i,j]=(min(a,floor(lo*dy)),max(b,floor(1+hi*dy)))
     return sorted(((x,z,a,b) for (x,z),(a,b) in out.items()),key=lambda q:q[2])
 
 
@@ -31,7 +31,7 @@ def sky_paths(base=32):
     out=[]
     for dx,dy,dz,w in SKY:
         origin=[base+a*.001 for a in (dx,dy,dz)]
-        cell=[int(floor(v)) for v in origin]
+        cell=[floor(v) for v in origin]
         step=[1 if a>0 else -1 for a in (dx,dy,dz)]
         dt=[abs(1/a) if a else 1e100 for a in (dx,dy,dz)]
         times=[abs(cell[i]+(a>0)-origin[i])/abs(a) if a else 1e100 for i,a in enumerate((dx,dy,dz))]
@@ -351,7 +351,7 @@ class RowBaker(FineScene):
         # Adjacent sub-rays are parallel. Solve the common Y and Z slab
         # once, then test the four X intervals. At exact grid crossings
         # let the original DDA decide which half-open cell owns the edge.
-        key=x,int(floor(y)),int(floor(z))
+        key=x,floor(y),floor(z)
         cones=self.cones
         boxes=cones.get(key,MISSING)
         if boxes is MISSING:
@@ -416,7 +416,7 @@ class RowBaker(FineScene):
         inv=SUN_INV.get((dx,dy,dz)) if reach==40 else None
         if not inv:
             return FineScene.blocked(self,x,y,z,dx,dy,dz,reach)
-        key=int(floor(x)),int(floor(y)),int(floor(z))
+        key=floor(x),floor(y),floor(z)
         cones=self.cones
         boxes=cones.get(key,MISSING)
         if boxes is MISSING:
@@ -533,7 +533,7 @@ class RowBaker(FineScene):
     def beam(self,x,v):
         start=self.entry(x,v,self.max_y)
         origin=(v+start*C)/S
-        z,y=int(floor(origin)),start-1
+        z,y=floor(origin),start-1
         ty,tz=1/S,(origin-z)/C
         t,top=0,True
         water=None
@@ -709,7 +709,7 @@ class RowBaker(FineScene):
         if self.lit or not self.shading:
             self.last_bits=0
             return FineScene.pixel(self,u,v)
-        k=int(floor(u)),int(round(v*4))
+        k=floor(u),round(v*4)
         rows=self.rows
         row=rows.get(k)
         if row is None:
@@ -718,7 +718,7 @@ class RowBaker(FineScene):
             row=self.row(*k)
             rows[k]=row
             self.bits[k]=self._row_bits
-        idx=int(round(u*4))%4
+        idx=round(u*4)%4
         bits=self.bits.get(k)
         self.last_bits=bits[idx] if bits else 0
         return row[idx]
@@ -956,7 +956,7 @@ class Accelerated(RowBaker):
         # Adjacent sub-rays are parallel. Solve the common Y and Z slab
         # once, then test the four X intervals. At exact grid crossings
         # let the original DDA decide which half-open cell owns the edge.
-        key=x,int(floor(y)),int(floor(z))
+        key=x,floor(y),floor(z)
         cones=self.cones
         boxes=cones.get(key,MISSING)
         if boxes is MISSING:
@@ -1142,7 +1142,7 @@ class Accelerated(RowBaker):
     def entry(self,x,v,start):
         # Same conservative ray-start bound as Scene.entry, but skip whole
         # 16-block z chunks whose highest column cannot raise the bound.
-        row=int(floor(v/8))
+        row=floor(v/8)
         key=x,row,start
         bands=self.bands
         cached=bands.get(key,MISSING)
@@ -1192,7 +1192,7 @@ class Accelerated(RowBaker):
                 h=get(loc)
                 heights[loc]=h
             if h is not None:
-                bound=int(floor(zs/C))+1
+                bound=floor(zs/C)+1
                 if h+1<bound:
                     bound=h+1
                 if bound>limit:
@@ -1210,7 +1210,7 @@ class Accelerated(RowBaker):
     def beam(self,x,v):
         start=self.entry(x,v,self.max_y)
         origin=(v+start*C)/S
-        z,y=int(floor(origin)),start-1
+        z,y=floor(origin),start-1
         ty,tz=1/S,(origin-z)/C
         t,top=0,True
         water=None
@@ -1613,7 +1613,7 @@ class Guide(Accelerated):
     sunlight and projection as the final pass. Estimate sky at face centres.
     """
     def blocked(self,x,y,z,dx,dy,dz,reach):
-        return self.walk(x,y,z,(int(floor(x)),int(floor(y)),int(floor(z))),
+        return self.walk(x,y,z,(floor(x),floor(y),floor(z)),
                          SUN_INV[dx,dy,dz])
 
     def face(self,x,y,z,top,fx,fy):

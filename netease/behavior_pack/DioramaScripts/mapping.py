@@ -198,8 +198,8 @@ def radar_bounds(view, foot, rng):
     halfz = max(32.0, min(192.0, (view.h*scale/2.0 + rng*C)/S + 4))
     cx = view.u
     cz = (view.v + foot[1]*C)/S
-    start = (int(floor(cx-halfx)), int(floor(foot[1]-rng-4)), int(floor(cz-halfz)))
-    end = (int(floor(cx+halfx))+1, int(floor(foot[1]+rng+4))+1, int(floor(cz+halfz))+1)
+    start = (floor(cx-halfx), floor(foot[1]-rng-4), floor(cz-halfz))
+    end = (floor(cx+halfx)+1, floor(foot[1]+rng+4)+1, floor(cz+halfz)+1)
     return start, end
 
 
@@ -244,7 +244,7 @@ def pin_segment(view, x, y, unit, big):
         side = 0 if dy<0 else 2
         along = x
     step = max(2.0, (size+4.0)/unit)
-    return side, int(floor(along/step))
+    return side, floor(along/step)
 
 
 def sample(scene,u,v,cy,scale,quality):
@@ -292,7 +292,7 @@ class Frame(object):
             dx = (view.u-previous.origin[0])/scale
             dy = (view.v-previous.origin[1])/scale
             if abs(dx-round(dx))<.00001 and abs(dy-round(dy))<.00001:
-                shift = int(round(dx)),int(round(dy))
+                shift = round(dx),round(dy)
                 # Only share immutable observations within the current refresh interval.
                 if (len(previous.scene.blocks)<32000 and len(previous.scene.heights)<24000):
                     scene.heights = previous.scene.heights

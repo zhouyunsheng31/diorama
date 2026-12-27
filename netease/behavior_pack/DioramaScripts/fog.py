@@ -154,7 +154,7 @@ def scale_params(scale, unit):
     zoom = max(1e-9, unit / float(scale))
     ratio = max(1.0, 2.0 / zoom)
     value = min(7.99, log(ratio, 2))
-    steps = int(floor(value))
+    steps = floor(value)
     frac = int(floor((value - steps) * 16.0)) / 16.0
     return steps, frac, 2.0 ** (steps + frac)
 
@@ -310,7 +310,7 @@ class FogField(object):
         r = max(1, int(round(self.blur / max(1e-9, self.scale))))
         base = self._blur(scaled, w, h, r)
         if not self.cave and not self.fast:
-            wide = self._blur(scaled, w, h, max(1, int(round(self.blur * 2.4 / self.scale))))
+            wide = self._blur(scaled, w, h, max(1, round(self.blur * 2.4 / self.scale)))
             self.soft = [0.5 * (a + b) / 255.0 for a, b in zip(base, wide)]
         else:
             self.soft = [a / 255.0 for a in base]

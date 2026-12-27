@@ -246,7 +246,7 @@ class Scene(object):
         # Cache a conservative Y bound for eight adjacent projected rows.
         # The ray goes north as it descends. Once the highest possible
         # remaining ray elevation is below the bound, no further scan is needed.
-        row = int(floor(v/8))
+        row = floor(v/8)
         key = x,row,start
         bands = self.bands
         cached = bands.get(key, MISSING)
@@ -274,7 +274,7 @@ class Scene(object):
                 h = get(loc)
                 heights[loc] = h
             if h is not None:
-                bound = int(floor(zs/C))+1
+                bound = floor(zs/C)+1
                 if h+1<bound:
                     bound = h+1
                 if bound>limit:
@@ -332,7 +332,7 @@ class Scene(object):
             return tuple(max(0,min(255,int((lum+1.22*(v-lum))*1.12*height*light*
                 (ambient*cool+sun*warm)**.71))) for v,cool,warm in zip(base,(.78,.91,1.22),(1.13,1,.84)))
         for step in range(1, 17):
-            b = self.block(int(floor(x+0.5-0.878*step)),
+            b = self.block(floor(x+0.5-0.878*step),
                            int(floor(y+(0.51 if side else 1.01)+0.70*step)),
                            int(floor(z+(1.01 if side else 0.5)+0.479*step)))
             if b is None:
@@ -344,7 +344,7 @@ class Scene(object):
 
     def ray(self, u, v, center_y):
         # Walk the exact Y/Z grid crossings from south to north.
-        x = int(floor(u))
+        x = floor(u)
         self.hit = None
         self.emission = False
         start = self.cut if self.cut is not None else (121 if self.roof else center_y+48)
@@ -353,7 +353,7 @@ class Scene(object):
         if opened:
             start = self.entry(x,v,start)
         origin = (v+start*C)/S
-        z, y = int(floor(origin)), start-1
+        z, y = floor(origin), start-1
         dy, dz = 1.0/S, 1.0/C
         ty, tz = dy, (origin-z)*dz
         side, depth, glass = False, 0.0, False
