@@ -74,6 +74,9 @@ def _build_noise():
 
 
 NOISE = _build_noise()
+# Last few blurred knownness masks, keyed by the exact mask bytes and blur
+# parameters. A stationary fog refresh or repeated mask reuses the soft grid.
+_SOFT_CACHE = {}
 
 
 def _channel(ch, x, y):
@@ -293,6 +296,16 @@ class FogField(object):
             # Both blur passes are exactly zero on an unexplored screen.
             self.soft = [0.0] * (w * h)
             return
+        if not mask.count(0):
+            # Uniform known mask blurs to exactly 1.0 at every cell.
+            self.soft = [1.0] * (w * h)
+            return
+        cache_key = (w, h, bytes(mask), bool(self.rounded), self.cave,
+                     self.fast, self.blur, self.scale)
+        cached = _SOFT_CACHE.get(cache_key)
+        if cached is not None:
+            self.soft = cached
+            return
         if self.rounded and w > 2 and h > 2:
             # Round known corners off: a known cell with fewer than three
             # known 4-neighbours becomes a corner pixel; fog may grow there.
@@ -311,9 +324,13 @@ class FogField(object):
         base = self._blur(scaled, w, h, r)
         if not self.cave and not self.fast:
             wide = self._blur(scaled, w, h, max(1, round(self.blur * 2.4 / self.scale)))
-            self.soft = [0.5 * (a + b) / 255.0 for a, b in zip(base, wide)]
+            soft = [0.5 * (a + b) / 255.0 for a, b in zip(base, wide)]
         else:
-            self.soft = [a / 255.0 for a in base]
+            soft = [a / 255.0 for a in base]
+        if len(_SOFT_CACHE) >= 16:
+            _SOFT_CACHE.clear()
+        _SOFT_CACHE[cache_key] = soft
+        self.soft = soft
 
     def _soft_at(self, cx, cy):
         if 0 <= cx < self.w and 0 <= cy < self.h:

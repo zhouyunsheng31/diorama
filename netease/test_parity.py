@@ -682,6 +682,28 @@ class FogParity(unittest.TestCase):
         self.assertGreater(tunnel.soft[12 * 32 + 16], 0.3)
         self.assertLess(sum(tunnel.color(16, 13)), sum(deep) + 20)
 
+    def test_soft_cache_matches_fresh_build(self):
+        from DioramaScripts import fog
+        def build():
+            field = fog.FogField(32, 24, 0, 0, 4.0, False, False, 10.0, unit=4)
+            for y in range(6, 18):
+                for x in range(8, 24):
+                    field.mark(x, y)
+            field._build_soft()
+            return field
+        fog._SOFT_CACHE.clear()
+        a = build()
+        first = list(a.soft)
+        b = build()
+        self.assertIs(a.soft, b.soft)
+        fog._SOFT_CACHE.clear()
+        c = build()
+        self.assertEqual(first, c.soft)
+        c.mark(0, 0)
+        c.soft = None
+        c._build_soft()
+        self.assertEqual(len(c.soft), 32 * 24)
+
     def test_live_unknown_fog_and_switch(self):
         t = harness.Integration()
         t.setUp()
