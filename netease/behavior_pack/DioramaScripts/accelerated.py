@@ -949,6 +949,7 @@ class Accelerated(RowBaker):
                 append((a,start,end,c))
                 if len(found)>32:
                     return (found,False)
+        found.sort(key=lambda q:q[2]-q[1],reverse=True)
         return found
 
     def shadows(self,x,y,z,dx,direction):
@@ -1000,6 +1001,7 @@ class Accelerated(RowBaker):
             if far>40:far=40
             if near>far:continue
             left=(u-a-1)*rx
+            if left>far or left+3*q+rx<near:continue
             if not mask&1:
                 tx=left
                 right=tx+rx
@@ -1213,18 +1215,100 @@ class Accelerated(RowBaker):
         t,top=0,True
         water=None
         heights=self.heights
+        hget=heights.get
         blocks=self.blocks
+        bget=blocks.get
         get_h=self.source.GetTopBlockHeight
         get_block=self.source.GetBlock
         kinds=self.kinds
+        cols=self.cols
+        cget=cols.get
+        miss=MISSING
         min_y=self.min_y
         col=(x,z)
-        col_h=heights.get(col,MISSING)
-        if col_h is MISSING:
-            col_h=get_h(col)
-            heights[col]=col_h
+        rec=cget(col)
+        if rec is None:
+            col_h=hget(col,miss)
+            if col_h is miss:
+                col_h=get_h(col)
+                heights[col]=col_h
+            if col_h is not None:
+                rec=[col_h,None]
+                cols[col]=rec
+            else:
+                rec=None
+            buf=None
+        else:
+            col_h,buf=rec
         invS=1/S
         invC=1/C
+        pcache=self.pcache
+        pkey=(x,start)
+        rec2=pcache.get(pkey)
+        if rec2 is None:
+            zlo=z-48
+            zhi=z+48
+            arr=[]
+            harr=[]
+            for zz in range(zlo,zhi+1):
+                cp=(x,zz)
+                rr=cget(cp)
+                if rr is None:
+                    hh=hget(cp,miss)
+                    if hh is miss:
+                        hh=get_h(cp)
+                        heights[cp]=hh
+                    if hh is not None:
+                        cols[cp]=[hh,None]
+                else:
+                    hh=rr[0]
+                if hh is None:
+                    arr.append(None); harr.append(None)
+                else:
+                    arr.append(zz*S-(hh+1)*C); harr.append(hh)
+            rec2=(zlo,zhi,arr,harr)
+            pcache[pkey]=rec2
+        zlo,zhi,arr,harr=rec2
+        idx=z-zlo
+        if 0<=idx<=zhi-zlo:
+            k=z
+            while idx>=0:
+                cand=arr[idx]
+                if cand is None:
+                    idx=-2;break
+                if cand<v:
+                    break
+                idx-=1
+            if idx>=0:
+                target=k-(z-zlo-idx)
+                th=harr[idx]
+                steps=z-target
+                if steps>0:
+                    t=tz+(steps-1)*invC
+                    tz=t+invC
+                    z=target
+                    top=False
+                    if ty<t:
+                        down=int((t-ty)*S)+1
+                        if down>0:
+                            y-=down
+                            ty+=down*invS
+                col=(x,z)
+                rec=cget(col)
+                if rec is None:
+                    if th is not None:
+                        rec=[th,None]
+                        cols[col]=rec
+                col_h=th
+                buf=rec[1] if rec is not None else None
+                if y>col_h:
+                    down=y-col_h
+                    at=ty+(down-1)*invS
+                    if at<tz:
+                        y-=down
+                        t=at
+                        ty=at+invS
+                        top=True
         while y>=min_y:
             if col_h is None:return None
             if y>col_h:
@@ -1241,29 +1325,70 @@ class Accelerated(RowBaker):
                     tz+=invC
                     top=False
                     col=(x,z)
-                    col_h=heights.get(col,MISSING)
-                    if col_h is MISSING:
-                        col_h=get_h(col)
-                        heights[col]=col_h
+                    rec=cget(col)
+                    if rec is None:
+                        col_h=hget(col,miss)
+                        if col_h is miss:
+                            col_h=get_h(col)
+                            heights[col]=col_h
+                        if col_h is not None:
+                            rec=[col_h,None]
+                            cols[col]=rec
+                        else:
+                            rec=None
+                        buf=None
+                    else:
+                        col_h,buf=rec
                     continue
-            p=(x,y,z)
-            value=blocks.get(p,MISSING)
-            if value is MISSING:
-                raw=get_block(p)
-                value=canonical(raw[0].split(':')[-1],raw[1] or 0) if raw and raw[0] else None
-                blocks[p]=value
-            name=value
-            if name is None:return None
-            if name!='air':
-                k=kinds.get(name)
-                if k is None:
-                    k=kind(name)
-                    kinds[name]=k
-                if k==1:
-                    return (x,y,z),name,top,start-t*S,origin-t*C,water,t
-                if k==2:
-                    if water is None:water=x,y,z,t,start-t*S,origin-t*C
-                elif k:return None
+            i=y+64
+            if buf is None:
+                buf=bytearray(384)
+                rec=cget(col)
+                if rec is not None and rec[1] is None:
+                    rec[1]=buf
+                elif col_h is not None:
+                    cols[col]=[col_h,buf]
+            if 0<=i<384:
+                value=buf[i]
+            else:
+                value=0
+            if value==0:
+                p=(x,y,z)
+                raw=bget(p,miss)
+                if raw is miss:
+                    raw=get_block(p)
+                    if raw and raw[0]:
+                        raw=canonical(raw[0].split(':')[-1],raw[1] or 0)
+                    else:
+                        raw=None
+                    blocks[p]=raw
+                if raw is None:
+                    value=7
+                else:
+                    k=kinds.get(raw)
+                    if k is None:
+                        k=kind(raw)
+                        kinds[raw]=k
+                    value=k+1
+                if 0<=i<384:
+                    buf[i]=value
+            if value==7:return None
+            if value==2:
+                p=(x,y,z)
+                name=bget(p,miss)
+                if name is miss:
+                    name=get_block(p)
+                    if name and name[0]:
+                        name=canonical(name[0].split(':')[-1],name[1] or 0)
+                    else:
+                        name=None
+                    blocks[p]=name
+                if name is None:return None
+                return (x,y,z),name,top,start-t*S,origin-t*C,water,t
+            if value==3:
+                if water is None:water=x,y,z,t,start-t*S,origin-t*C
+            elif value!=1:
+                return None
             if ty<tz:
                 y-=1
                 t=ty
@@ -1275,10 +1400,20 @@ class Accelerated(RowBaker):
                 tz+=invC
                 top=False
                 col=(x,z)
-                col_h=heights.get(col,MISSING)
-                if col_h is MISSING:
-                    col_h=get_h(col)
-                    heights[col]=col_h
+                rec=cget(col)
+                if rec is None:
+                    col_h=hget(col,miss)
+                    if col_h is miss:
+                        col_h=get_h(col)
+                        heights[col]=col_h
+                    if col_h is not None:
+                        rec=[col_h,None]
+                        cols[col]=rec
+                    else:
+                        rec=None
+                    buf=None
+                else:
+                    col_h,buf=rec
         return None
 
     def row(self,x,py):

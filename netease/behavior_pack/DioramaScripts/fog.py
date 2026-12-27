@@ -250,35 +250,40 @@ class FogField(object):
         if radius < 1:
             return [v / 255.0 for v in data]
         span = 2 * radius + 1
-        horiz = [0.0] * (w * h)
+        lead = [0.0] * radius
+        tail = [0.0] * (radius + 1)
+        # Same adds and drops in the same order as the window slide, with
+        # zero padding replacing per-cell bounds checks and contiguous rows
+        # for both passes (column vectors via transpose).
+        hrows = []
         for y in range(h):
             base = y * w
+            row = lead + data[base:base + w] + tail
             total = 0.0
-            for k in range(-radius, radius + 1):
-                if 0 <= k < w:
-                    total += data[base + k]
+            for k in range(span):
+                total += row[k]
+            outrow = [0.0] * w
             for x in range(w):
-                horiz[base + x] = total / span
-                add = x + radius + 1
-                drop = x - radius
-                if add < w:
-                    total += data[base + add]
-                if drop >= 0:
-                    total -= data[base + drop]
-        out = [0.0] * (w * h)
-        for x in range(w):
+                outrow[x] = total / span
+                total += row[x + span]
+                total -= row[x]
+            hrows.append(outrow)
+        cols = list(zip(*hrows))
+        vcols = []
+        for col in cols:
+            row = lead + list(col) + tail
             total = 0.0
-            for k in range(-radius, radius + 1):
-                if 0 <= k < h:
-                    total += horiz[k * w + x]
+            for k in range(span):
+                total += row[k]
+            outcol = [0.0] * h
             for y in range(h):
-                out[y * w + x] = total / span
-                add = y + radius + 1
-                drop = y - radius
-                if add < h:
-                    total += horiz[add * w + x]
-                if drop >= 0:
-                    total -= horiz[drop * w + x]
+                outcol[y] = total / span
+                total += row[y + span]
+                total -= row[y]
+            vcols.append(outcol)
+        out = []
+        for tup in zip(*vcols):
+            out.extend(tup)
         return out
 
     def _build_soft(self):

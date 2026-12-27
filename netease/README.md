@@ -77,6 +77,18 @@ bench_live 的方块/高度读取次数由 13,811/20,976 增至 14,649/22,272（
 
 `verify_stream.py` 四个场景与两个行进位置的所有像素对照仍为 0 差异；`compare_java.py` 四个场景 58,368 像素与 Java 输出 0 差异（`parity.json` 中所有 `identical == pixels`、`max_error == 0`）；`python3 -m unittest -v` 103 项全过。纯 Python 标准库，未引入新依赖。
 
+## 性能优化第二轮（2026-12）
+
+在 630ed3a/95cbdbc/b8f2f3e 的列式烘焙基础上继续优化，仍为纯 Python 标准库、像素与行为不变（`QUICK=False` 仍回退 `RowBaker`）。
+
+- **列式采样缓存**：`accelerated.py` 每列保存 `[高度, bytearray(384)]`（`y+64` 索引，存 kind+1，7 表示未加载方块），按需分配方块字节数组；天空、遮挡盒、步行射线、主光束共用该记录，不再逐方块建 `(x,y,z)` 元组查 `kind_cache`。`row()` 着色循环展开为标量累加（运算顺序未改）；`shadows()` 合并遮挡盒按长度降序先测大盒，并先用四子射线的 X 区间并集与 `[near,far]` 相交拒绝整盒；天空/面/遮挡盒缓存跨瓦片复用；入口块最高高度缓存和 `pcache` 列天际线保留。
+- **生成器让出批处理**：`detail.py` 的 `Raster.tile()` 每 4 个新像素才 `yield` 一次检查截止时间，`ReadPause` 仍立即让出，像素与进度行为不变。
+- **雾**：`fog.py` 的 `FogField.color()` 预计算 `NOISE_PERIOD` 基准与漂移量并内联两个噪声通道（保留相同浮点运算顺序，颜色逐值相同）；`_blur` 改为零填充连续行/转置列滑动窗口，仍按原先加后减顺序累加（结果数组逐位相同），`_build_soft` 在 64×48 部分已知掩码上由约 3.1–3.5 ms 降到 1.9–2.5 ms（约快 20–40%）。
+- **洞穴**：`mapping.column_covered()` 自顶向下找岩土屋顶；有屋顶时通常 1 次读块而非从脚上方逐格向上扫（合成场景 y=5、y=21..30 为石：15→1 次读块），结果不变；`CaveDetector` 的 0.2 s 节流与中心+邻列早停保留。
+- **地图/路标 HUD**：`Atlas.address` 预取 1024 个 cell 字符串键；`put` 局部绑定；`pin_key` 按元组缓存；`flush` 不再每次 `list(self.dirty)` 全量拷贝；`client.overlay` 缓存路标显示元数据（名称/颜色/首字母/文字色），内联运镜与雷达类别允许表。合成 60 实体、12 路标场景 200 次 `overlay` CPU 0.203→0.155 s（约快 24%）。路标/雷达扫描已每 0.2 s 才扫描一次，保留原节流。
+- **实测**：共享主机任务交替运行，`verify_stream`/`bench_live` 的真实 CPU 受负载波动较大。配对 `process_time`（中位/最小）显示 village MapHUD 完整原画 CPU 约快 15%（0.85 比率），village WorldMap 约快 6%（0.94），birch MapHUD 最小 CPU 基本持平（3.528→3.521 s，单轮噪声大）；live 行走 CPU 与基线在噪声内（约 -7%～+8%，没有宣称收益）。单次 `verify_stream` 全跑 299,008 像素 0 差异，`compare_java.py` 58,368 像素 0 差异，`python3 -m unittest` 103 项全过。
+- **实测淘汰**：① 逐列天空/阴影 `clear/above` 高度快速路径（先测 0.4–1.6% 天空角可跳过，且每列需扫 116–136 个高度；不启用）；② 按角列缓存排序的 116 列天空剖面并打包 `array('I')`（像素一致但配对慢 12–16%，剖面构建和数组循环成本高于省下的字典查表）；③ 按锚点缓存排序的遮挡列剖面（像素一致但慢 4–9%）；④ `row()` 内跨 AA 复用上次 albedo/面缓存的小缓存（收益在噪声内，未采用）；⑤ 上游 #593 的地图保存/关闭异步线程：ModSDK `ConfigClient.SetConfigData` 为同步接口且脚本无后台写线程，未引入线程风险，只做 `flush` 迭代优化与定期分片保存；⑥ 上游 #589/#555 的雷达按 tick 扫描和洞穴分片在现移植中已按 0.2 s 定时/早停实现，本轮补了每帧 `overlay` 的查找缓存与屋顶读取方向优化。
+
 ## 开发与验证
 
 进入 netease 目录。构建和单元测试只需要 Python 3 标准库。Java 对照另需带 jdk.compiler 的 JDK 21 和 Pillow（兼容 9.x 到 12.x）。界面模拟需 Pillow 和 Noto Sans CJK Bold 字体集合，路径可用 MAP_FONT 指定。

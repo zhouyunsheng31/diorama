@@ -84,6 +84,7 @@ class Atlas(object):
         self.dirty = set()
         self.warned = False
         self._addresses = {}
+        self._pin_keys = {}
         self.options = DEFAULT.copy()
         self.pins = []
         raw = self.load('diorama3_state')
@@ -157,7 +158,12 @@ class Atlas(object):
                                                hidden=sorted(self.hidden), stream=1))
 
     def pin_key(self,pin):
-        return '_'.join(number(n) for n in pin)
+        key=tuple(pin)
+        cached=self._pin_keys.get(key)
+        if cached is None:
+            cached='_'.join(number(n) for n in key)
+            self._pin_keys[key]=cached
+        return cached
 
     def name(self,pin):
         return self.names.get(self.pin_key(pin),'')
@@ -251,9 +257,18 @@ class Atlas(object):
         return data
 
     def flush(self, count=2):
-        for key in list(self.dirty)[:count]:
-            if self.save(key, self.tiles[key]):
-                self.dirty.remove(key)
+        dirty = self.dirty
+        if not dirty:
+            return
+        keys = []
+        for key in dirty:
+            keys.append(key)
+            if len(keys) >= count:
+                break
+        tiles = self.tiles
+        for key in keys:
+            if self.save(key, tiles[key]):
+                dirty.discard(key)
 
     def address(self, layer, u, v, level):
         x, y = int(floor(u/level)), int(floor(v/level))

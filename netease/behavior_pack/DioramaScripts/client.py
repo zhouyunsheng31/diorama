@@ -12,7 +12,7 @@ import mod.client.extraClientApi as api
 from DioramaScripts.renderer import project, ReadBudget, ReadPause
 from DioramaScripts.stream import Stream
 from DioramaScripts.atlas import (Atlas, View, SCALES, coordinate, parse_pin, RADAR_RANGES,
-                                  format_xaero, parse_xaero)
+                                  format_xaero, parse_xaero, PALETTE)
 from DioramaScripts.live import Board, Terrain, LiveFrame
 from DioramaScripts.layout import Layout
 from DioramaScripts.mapping import (layer_info, CaveDetector, classify, icon_pos, mob_face, clean_name,
@@ -247,6 +247,7 @@ class MapHUD(api.GetScreenNodeCls()):
         self.failures = 0
         self.icon_state = {}
         self.icon_nodes = {}
+        self.pin_meta = {}
         self.cave = CaveDetector()
         self.scan = []
         self.scan_me = self.scan_dim = None
@@ -1067,13 +1068,6 @@ class MapHUD(api.GetScreenNodeCls()):
                 self.ctrl('/map/cross').SetVisible(not v.track)
                 self.switches['cross']=v.track
         # Draw order of the original map: mobs, then waypoints, then other players.
-        def label_colour(rgb):
-            lum = .299*rgb[0] + .587*rgb[1] + .114*rgb[2]
-            return (16/255.,20/255.,24/255.) if lum > 160 else (1.,1.,1.)
-
-        def distance(pos):
-            return (pos[0]-foot[0])**2 + (pos[1]-foot[1])**2 + (pos[2]-foot[2])**2
-
         active = bool(self.opt['radar']) and any(
             self.opt.get(RADAR_OPTIONS[k], 1) for k in RADAR_OPTIONS)
         if active:
@@ -1091,10 +1085,16 @@ class MapHUD(api.GetScreenNodeCls()):
         mobs = []
         players = []
         if active:
+            allow = {'hostile': self.opt.get('radarHostile', 1),
+                     'neutral': self.opt.get('radarNeutral', 1),
+                     'passive': self.opt.get('radarPassive', 1),
+                     'player': self.opt.get('radarPlayers', 1)}
+            unit = self.unit
+            f0, f1, f2 = foot
             for eid, pos, kind, sprite in self.scan:
-                if not self.opt.get(RADAR_OPTIONS.get(kind, ''), 1):
+                if not allow.get(kind, 1):
                     continue
-                dz = pos[1] - foot[1]
+                dz = pos[1] - f1
                 if abs(dz) > rng:
                     continue
                 at = icon_pos(v, pos)
@@ -1102,31 +1102,71 @@ class MapHUD(api.GetScreenNodeCls()):
                     continue
                 fade = max(0., abs(dz)-8)/40.
                 alpha = max(.45, 1.-fade)
+                d0 = pos[0] - f0
+                d2 = pos[2] - f2
                 record = dict(role=('player' if kind=='player' else 'mob'),
                               kind=kind, key=eid, eid=eid,
-                              at=(at[0]*self.unit, at[1]*self.unit), size=10.0,
+                              at=(at[0]*unit, at[1]*unit), size=10.0,
                               clamped=False, sprite=sprite, color=(1., 1., 1.),
                               text=caret_text(dz), text_color=(1., 1., 1.),
-                              alpha=alpha, tip=None, dist=distance(pos))
+                              alpha=alpha, tip=None,
+                              dist=d0**2 + dz**2 + d2**2)
                 (players if kind=='player' else mobs).append(record)
         pins = []
         if self.opt['pins']:
             raw_pins = []
-            for idx, p in enumerate(self.atlas.pins):
-                if p[0] != self.dim or not self.atlas.visible(p):
+            atlas = self.atlas
+            meta_cache = self.pin_meta
+            pins_list = atlas.pins
+            for idx, p in enumerate(pins_list):
+                if p[0] != self.dim:
                     continue
+                pk = atlas.pin_key(p)
+                if pk in atlas.hidden:
+                    continue
+                name = atlas.names.get(pk, '')
+                stored = atlas.initials.get(pk, '')
+                cidx = atlas.colors.get(pk)
+                mkey = (pk, idx, name, stored, cidx, p[4])
+                meta = meta_cache.get(mkey)
+                if meta is None:
+                    if not isinstance(cidx, int) or not (0 <= cidx < len(PALETTE)):
+                        cidx = 11 if p[4] else 0
+                    rgb = PALETTE[cidx]
+                    color = tuple(c/255. for c in rgb)
+                    if p[4]:
+                        text = u'\u271d'
+                    elif stored:
+                        text = stored
+                    elif not name:
+                        text = str(idx+1)
+                    else:
+                        out = ''
+                        for word in name.split():
+                            if word:
+                                out += word[0].upper()
+                                if len(out) >= 2:
+                                    break
+                        text = out or str(idx+1)
+                    lum = .299*rgb[0] + .587*rgb[1] + .114*rgb[2]
+                    text_color = (16/255.,20/255.,24/255.) if lum > 160 else (1.,1.,1.)
+                    meta = (name, color, text, text_color)
+                    if len(meta_cache) > 256:
+                        meta_cache.clear()
+                    meta_cache[mkey] = meta
+                name, color, text, text_color = meta
                 x, y, size, clamped, angle = pin_position(v, p[1:4], self.unit, self.big)
-                rgb = self.atlas.color(p)
-                color = tuple(c/255. for c in rgb)
-                text = u'\u271d' if p[4] else self.pin_initials(p, idx)
+                d0 = p[1] - foot[0]
+                d1 = p[2] - foot[1]
+                d2 = p[3] - foot[2]
                 entry = dict(role='pin', kind='pin', key=idx, idx=idx,
                              selected=(v.selected == idx),
                              at=(x*self.unit, y*self.unit), size=size,
                              clamped=clamped, angle=angle,
                              sprite='textures/ui/diorama_disc', color=color,
-                             text=text, text_color=label_colour(rgb),
-                             alpha=1.0, tip=None, name=self.atlas.name(p),
-                             dist=distance(p[1:4]))
+                             text=text, text_color=text_color,
+                             alpha=1.0, tip=None, name=name,
+                             dist=d0**2 + d1**2 + d2**2)
                 if clamped:
                     entry['segment'] = pin_segment(v, x, y, self.unit, self.big)
                 raw_pins.append(entry)
