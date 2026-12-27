@@ -8,6 +8,7 @@ from DioramaScripts.renderer import S, C, project
 
 LEVELS = (1, 4, 16, 64, 256)
 SCALES = (0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256)
+CELL_KEYS = tuple(str(i) for i in range(1024))
 DEFAULT = dict(hd=1,quality=1, slime=0, radar=1, mode=0, grid=0, night=0, zoom=2, hud=1,
                pins=1, fog=1, shade=1, danger=0,
                radarPlayers=1, radarHostile=1, radarNeutral=1, radarPassive=1, radarRangeIndex=1)
@@ -265,23 +266,25 @@ class Atlas(object):
             if len(cache)>4096:
                 cache.clear()
             cache[ck] = key
-        return key, str((y%32)*32+x%32)
+        return key, CELL_KEYS[((y&31)<<5)|(x&31)]
 
     def put(self, layer, u, v, rgb, height):
         # Each coarse cell holds one representative observed sample.
-        value = (height+512)*16777216 + rgb[0]*65536 + rgb[1]*256 + rgb[2]
-        value = str(value)
+        value = str((height+512)*16777216 + rgb[0]*65536 + rgb[1]*256 + rgb[2])
         iu, iv = int(floor(u)), int(floor(v))
+        address = self.address
+        tile = self.tile
+        dirty = self.dirty
         for level in LEVELS:
-            key, cell = self.address(layer, u, v, level)
-            data = self.tile(key)
+            key, cell = address(layer, u, v, level)
+            data = tile(key)
             if level>1 and cell in data:
                 # Keep a stable representative unless reobserving its position.
                 if (iu%level or iv%level):
                     continue
             if data.get(cell)!=value:
                 data[cell] = value
-                self.dirty.add(key)
+                dirty.add(key)
 
     def read(self, layer, u, v, scale):
         level = max(n for n in LEVELS if n<=max(1,scale))

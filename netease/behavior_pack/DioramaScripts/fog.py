@@ -196,6 +196,9 @@ class FogField(object):
         self.lit = CAVE_LIT if cave else SURFACE_LIT
         self.shade = CAVE_SHADE if cave else SURFACE_SHADE
         self.th = {}
+        self.noise_base = NOISE_PERIOD * (2.0 ** (self.steps + 1))
+        t = seconds / 1200.0
+        self.drift = tuple((dx2 * t, dy2 * t) for dx2, dy2 in CHANNEL_DRIFT)
 
     def mark(self, gx, gy):
         cx = gx - self.x0
@@ -341,13 +344,39 @@ class FogField(object):
             self._build_soft()
         cx = gx - self.x0
         cy = gy - self.y0
-        known = self._soft_at(cx, cy)
-        base = NOISE_PERIOD * (2.0 ** (self.steps + 1))
-        x = (gx + 0.5) * self.scale / base
-        y = (gy + 0.5) * self.scale / base
-        t = self.seconds / 1200.0
-        n1 = _channel(0, x + CHANNEL_DRIFT[0][0] * t, y + CHANNEL_DRIFT[0][1] * t)
-        n2 = _channel(1, x + CHANNEL_DRIFT[1][0] * t, y + CHANNEL_DRIFT[1][1] * t)
+        known = self.soft[cy * self.w + cx] if 0 <= cx < self.w and 0 <= cy < self.h else 0.0
+        scale = self.scale
+        base = self.noise_base
+        x = (gx + 0.5) * scale / base
+        y = (gy + 0.5) * scale / base
+        d0x, d0y = self.drift[0]
+        fx = (x + d0x) % 1.0 * LUT_SIZE
+        fy = (y + d0y) % 1.0 * LUT_SIZE
+        x0 = int(fx) % LUT_SIZE
+        y0 = int(fy) % LUT_SIZE
+        tx = fx - int(fx)
+        ty = fy - int(fy)
+        lut = NOISE[0]
+        r0 = y0 * LUT_SIZE
+        r1 = ((y0 + 1) % LUT_SIZE) * LUT_SIZE
+        x1 = (x0 + 1) % LUT_SIZE
+        top = lut[r0 + x0] + (lut[r0 + x1] - lut[r0 + x0]) * tx
+        bot = lut[r1 + x0] + (lut[r1 + x1] - lut[r1 + x0]) * tx
+        n1 = top + (bot - top) * ty
+        d1x, d1y = self.drift[1]
+        fx = (x + d1x) % 1.0 * LUT_SIZE
+        fy = (y + d1y) % 1.0 * LUT_SIZE
+        x0 = int(fx) % LUT_SIZE
+        y0 = int(fy) % LUT_SIZE
+        tx = fx - int(fx)
+        ty = fy - int(fy)
+        lut = NOISE[1]
+        r0 = y0 * LUT_SIZE
+        r1 = ((y0 + 1) % LUT_SIZE) * LUT_SIZE
+        x1 = (x0 + 1) % LUT_SIZE
+        top = lut[r0 + x0] + (lut[r0 + x1] - lut[r0 + x0]) * tx
+        bot = lut[r1 + x0] + (lut[r1 + x1] - lut[r1 + x0]) * tx
+        n2 = top + (bot - top) * ty
         n = n1 * 0.62 + n2 * 0.38
         if self.fast:
             n = n * 0.85 + 0.075

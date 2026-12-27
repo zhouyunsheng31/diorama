@@ -30,7 +30,10 @@ def column_covered(blocks,x,y,z,limit=32):
         return False
     top = min(h,y+limit)
     unknown = False
-    for dy in range(2,top-y+1):
+    # Scan from the top down: the roof is normally just under the top block,
+    # while most of a cave column is empty air. Finding any roof block gives
+    # the same answer as scanning upward; only the number of reads changes.
+    for dy in range(top-y,1,-1):
         block = blocks.GetBlock((x,y+dy,z))
         if block is None:
             unknown = True

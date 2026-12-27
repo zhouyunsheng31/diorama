@@ -65,6 +65,7 @@ class Raster(object):
         bits=self.bits
         pixel=self.scene.pixel
         missing=_MISSING
+        pending=0
         for y in range(y0-1,y0+h+1):
             for x in range(x0-1,x0+w+1):
                 key=x,y
@@ -80,7 +81,13 @@ class Raster(object):
                     if len(raw)>8192:
                         old,_=raw.popitem(last=False)
                         bits.pop(old,None)
-                    yield None
+                    # Check deadlines once every few pixels rather than on
+                    # every pixel; rows still yield below and native reads
+                    # still pause the generator at once.
+                    pending+=1
+                    if pending>=4:
+                        pending=0
+                        yield None
                 else:
                     raw[key]=p
                     b=bits.pop(key,0)
