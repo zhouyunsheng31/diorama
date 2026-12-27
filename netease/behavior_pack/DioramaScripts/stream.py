@@ -2,7 +2,8 @@
 from __future__ import division
 from collections import OrderedDict
 from DioramaScripts.detail import EDGE, Raster, check_layout, rectangles, NEXT_FRAME
-from DioramaScripts.accelerated import Accelerated
+from DioramaScripts import accelerated
+from DioramaScripts.accelerated import Accelerated, RowBaker
 from DioramaScripts.renderer import S,C,mix
 from DioramaScripts.mapping import slime_chunk
 
@@ -205,7 +206,8 @@ class Stream(object):
         base=f.scene
         source_key=f.name,base.shading,self.bank.revision,f.lighting if not f.surface else None
         if self.source_key!=source_key or self.raster is None:
-            s=Accelerated(base.source,base.cut,base.roof,base.biome,base.lights,True,base.shading)
+            cls=Accelerated if accelerated.QUICK else RowBaker
+            s=cls(base.source,base.cut,base.roof,base.biome,base.lights,True,base.shading)
             s.min_y=-64 if f.dim==0 else 0
             s.max_y=320 if f.dim==0 else (128 if f.dim==1 else 256)
             s.blocks,s.heights,s.biomes=base.blocks,base.heights,base.biomes

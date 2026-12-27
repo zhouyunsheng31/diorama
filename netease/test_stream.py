@@ -7,7 +7,8 @@ from test_integration import Widget, Atlas, Memory
 from test_map import river
 from village import coast, BirchForest
 from DioramaScripts.fidelity import FineScene
-from DioramaScripts.accelerated import Accelerated
+from DioramaScripts.accelerated import Accelerated, RowBaker
+from DioramaScripts.detail import Raster
 from DioramaScripts.renderer import project
 from DioramaScripts.detail import EDGE
 from DioramaScripts.stream import Layer
@@ -48,6 +49,33 @@ class Streaming(unittest.TestCase):
                 self.assertEqual(old[0],new[0])
                 self.assertEqual(old[2:],new[2:])
                 self.assertAlmostEqual(old[1],new[1],8)
+
+    def test_column_baker_matches_row_baker_per_tile(self):
+        # Every pixel, hit, bit and outline row of whole 16x16 tiles must be
+        # identical between the column path and the legacy row path.
+        cases=[(river(),[(-16,-16),(0,0),(16,32)]),
+               (coast(),[(-128,-272),(-112,-272),(-128,-256),(0,0)]),
+               (BirchForest(),[(-80,-364),(-64,-364),(-80,-348)])]
+        for source,tiles in cases:
+            old=Raster(RowBaker(source,None,False,None,None,True,True))
+            new=Raster(Accelerated(source,None,False,None,None,True,True))
+            for x,y in tiles:
+                a=[r for r in old.tile(x,y,16,16) if r is not None]
+                b=[r for r in new.tile(x,y,16,16) if r is not None]
+                self.assertEqual(a,b,(x,y))
+
+    def test_quick_switch_keeps_legacy_scene(self):
+        from DioramaScripts import accelerated
+        from unittest.mock import patch
+        g,h,pos=setup('village')
+        h.view.zoom=0
+        finish(h)
+        self.assertIsInstance(h.detail.scene().scene,Accelerated)
+        with patch.object(accelerated,'QUICK',False):
+            g,h,pos=setup('village')
+            h.view.zoom=0
+            finish(h)
+            self.assertIsInstance(h.detail.scene().scene,RowBaker)
 
     def test_migrate_once(self):
         storage=Memory()

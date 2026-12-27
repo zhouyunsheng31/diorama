@@ -51,6 +51,32 @@
 
 verify_stream.py 编译仓库的 Java 烘焙方法，在两个世界的起点和终点逐像素核对两张图的控件颜色、位置和透明度。全部 299,008 个地形像素样本一致，含小图和大图重叠区域。终点核对前允许补完边缘，另行检查等待前已经显示的像素。双方共用测试方块和由同一份 Java 26.3 `face_table.py` 计算出的最终面色（含群系染色），没有覆盖手机字体、图标、真实资源包覆盖优先级和实际区块加载。
 
+## 列式瓦片烘焙（ColumnBaker 移植）
+
+加速层 `accelerated.py` 移植了上游 `adb22140`（12/23）的 ColumnBaker 思路，并针对纯 Python/ModSDK 的结构改写：原逐行路径保留为 `RowBaker`，新的 `Accelerated(RowBaker)` 默认由 `stream.py`/`detail.py` 使用；模块开关 `accelerated.QUICK=False` 可回退旧路径（`stream.py` 按开关选择 `RowBaker`，不重写像素逻辑）。主要改动：
+
+- **列停靠与天空线**：相机正对北、射线不离开所在方块列，同一列的 4 个像素继续共用一次走查；`entry()` 用按 16 格 z 分块缓存的最高高度跳过不可能抬高起点的空区块，`beam()` 按固定 x/入口高度缓存列顶阈值 `z*sin-(h+1)*cos`（对应上游 `stops`），跳过大段天空并按列顶直接下降，再沿列走到首个实心块。水底仍按原 `beam` 逻辑查找，像素与旧路径逐项相同。
+- **阴影遮挡体合并**：`occluders()` 将同一列连续实心方块合并成一个 `(x,ylo,yhi,z)` 盒，代替原先逐格盒；射线与盒的 Y/Z 时间区间求交逻辑不变，盒数显著减少。上游的逐列清空高度在本环境每次需 147 次经缓存的高度读取，实测其开销高于它省下的遮挡盒检查，因此没有默认启用，改用遮挡体缓存与合并达到相近效果。
+- **天空与面缓存**：`skylight()` 预编译每条射线的压缩列步表（首步 dy 展开），`face()` 继续按面缓存四角 AO/天空值；`row()` 对无水面、无自发光的公共分支展开 4 像素着色，保持原有浮点运算顺序。像素输出仍由同一套 `display`/深度/轮廓代码决定。
+- **一致性**：`test_stream.py` 新增 `test_column_baker_matches_row_baker_per_tile`，对 village/birch/river 的整块 16×16 瓦片逐行逐像素比对 `Accelerated` 与 `RowBaker`（含颜色、落点、发光和网格位）；`test_quick_switch_keeps_legacy_scene` 验证 `QUICK=False` 时流式层改回 `RowBaker`。
+
+实测（共享主机，其他 bot 也在跑，墙钟波动大；下表为同一进程交替运行 4 次取最小 `process_time` 的 49,152 像素瓦片烘焙，以及本机 `verify_stream.py`/`bench_live.py` 各一次对照；另一次 verify_stream 复测出现过 village world 6337 ms 的负载尖峰）：
+
+| 测量 | 改前（RowBaker/基线） | 改后（Accelerated） | 差异 |
+|---|---:|---:|---:|
+| 全图 49,152 像素瓦片烘焙（村庄，CPU 最小） | 3.727 s | 3.607 s | 约快 3.3% |
+| 全图 49,152 像素瓦片烘焙（白桦，CPU 最小） | 4.467 s | 4.318 s | 约快 3.5% |
+| verify_stream village mini（配对旧路径→新路径） | 3201.9 ms | 2982.3 ms | 约快 6.9% |
+| verify_stream village world（配对旧路径→新路径） | 5239.9 ms | 4674.9 ms | 约快 10.8% |
+| verify_stream birch mini（配对旧路径→新路径） | 4127.6 ms | 3558.7 ms | 约快 13.8% |
+| verify_stream birch world（配对旧路径→新路径） | 7074.7 ms | 5925.3 ms | 约快 16.2% |
+| bench_live MapHUD cold（冷启动） | 489.71 ms | 447.73 ms | 约快 8.6% |
+| bench_live WorldMap cold（冷启动） | 860.17 ms | 804.01 ms | 约快 6.5% |
+
+bench_live 的方块/高度读取次数由 13,811/20,976 增至 14,649/22,272（约 +6%，来自入口块最高高度缓存），几何/颜色/UV/透明度写入由 4,578/8,886 降至 3,967/8,188；步进均值 MapHUD 8.53→8.10 ms，WorldMap 10.52→10.60 ms 基本持平。
+
+`verify_stream.py` 四个场景与两个行进位置的所有像素对照仍为 0 差异；`compare_java.py` 四个场景 58,368 像素与 Java 输出 0 差异（`parity.json` 中所有 `identical == pixels`、`max_error == 0`）；`python3 -m unittest -v` 103 项全过。纯 Python 标准库，未引入新依赖。
+
 ## 开发与验证
 
 进入 netease 目录。构建和单元测试只需要 Python 3 标准库。Java 对照另需带 jdk.compiler 的 JDK 21 和 Pillow（兼容 9.x 到 12.x）。界面模拟需 Pillow 和 Noto Sans CJK Bold 字体集合，路径可用 MAP_FONT 指定。

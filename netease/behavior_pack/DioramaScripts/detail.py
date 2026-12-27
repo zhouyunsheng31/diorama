@@ -3,7 +3,8 @@ from __future__ import division
 from math import floor
 from collections import OrderedDict
 from DioramaScripts.fidelity import INK
-from DioramaScripts.accelerated import Accelerated as FineScene
+from DioramaScripts import accelerated
+from DioramaScripts.accelerated import Accelerated, RowBaker
 from DioramaScripts.atlas import SCALES
 from DioramaScripts.renderer import mix, ReadPause
 from DioramaScripts.mapping import slime_chunk
@@ -159,7 +160,8 @@ class Detail(object):
 
     def generate(self,frame,x0,y0,w,h,unit,now):
         base=frame.scene
-        scene=FineScene(base.source,base.cut,base.roof,base.biome,base.lights,True,base.shading)
+        cls=Accelerated if accelerated.QUICK else RowBaker
+        scene=cls(base.source,base.cut,base.roof,base.biome,base.lights,True,base.shading)
         scene.min_y=-64 if frame.dim==0 else 0
         scene.max_y=320 if frame.dim==0 else (128 if frame.dim==1 else 256)
         scene.heights,scene.blocks,scene.biomes=base.heights,base.blocks,base.biomes

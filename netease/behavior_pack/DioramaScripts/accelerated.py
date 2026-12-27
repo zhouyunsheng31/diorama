@@ -73,11 +73,14 @@ def compress_paths(paths):
 
 
 PATHS_C=compress_paths(PATHS)
+PATHS_C2=tuple((tuple((dx,dz,dys[0],dys) for dx,dz,dys in cols),w,path) for cols,w,path in PATHS_C)
 MISSING=object()
+FX4=tuple(tuple((i+dx)*.25 for i in range(4)) for dx,dy in AA)
+QUICK=True
 
 
-class Accelerated(FineScene):
-    """Batch four adjacent pixels. North-facing rays never change their X column."""
+class RowBaker(FineScene):
+    """Legacy row-by-row accelerated path, kept as the QUICK=False fallback."""
     def __init__(self,*args,**kwargs):
         FineScene.__init__(self,*args,**kwargs)
         self.cones={}
@@ -675,6 +678,557 @@ class Accelerated(FineScene):
         bits=self.bits.get(k)
         self.last_bits=bits[idx] if bits else 0
         return row[idx]
+
+
+class Accelerated(RowBaker):
+    """Column-oriented sky-view half of the ColumnBaker port.
+
+    Colours and shapes are the same row tracer's; this path shares its work
+    down a block column: a skyline of column-top thresholds jumps straight to
+    the first column a camera ray can meet, chunk height maxima skip empty
+    stretches of the approach, solid runs merge shadow boxes, and sky rays use
+    precompressed per-column step lists.  QUICK off in stream.py selects the
+    legacy RowBaker; both produce identical tiles (checked by the tile hash
+    tests in test_stream.py).
+    """
+
+    def __init__(self,*args,**kwargs):
+        RowBaker.__init__(self,*args,**kwargs)
+        self.pcache={}
+        self.cmax={}
+
+    def skylight(self,x,y,z):
+        key=x,y,z
+        sky=self.sky
+        cached=sky.get(key,MISSING)
+        if cached is not MISSING:return cached
+        total=0
+        max_y=self.max_y
+        if x==0 or z==0 or y>=max_y-12:
+            return FineScene.skylight(self,x,y,z)
+        heights=self.heights
+        hget=heights.get
+        get=self.source.GetTopBlockHeight
+        cache=self.kind_cache
+        cget=cache.get
+        block=self.block
+        kinds=self.kinds
+        for cols,w,path in PATHS_C2:
+            blocked=False
+            unknown=False
+            for dx,dz,dy0,dys in cols:
+                a=x+dx;c=z+dz;p=a,c
+                h=hget(p,MISSING)
+                if h is MISSING:
+                    h=get(p);heights[p]=h
+                if h is None:
+                    unknown=True;break
+                if h<y+dy0:
+                    continue
+                limit=h-y
+                for dy in dys:
+                    if dy>limit:break
+                    b=y+dy
+                    if b>=max_y:break
+                    kp=a,b,c
+                    v=cget(kp,MISSING)
+                    if v is MISSING:
+                        name=block(a,b,c)
+                        if name is None:
+                            v=None
+                        else:
+                            k=kinds.get(name)
+                            if k is None:
+                                k=kind(name);kinds[name]=k
+                            v=(k==1)
+                        cache[kp]=v
+                    if v is None:
+                        unknown=True;break
+                    if v:
+                        blocked=True;break
+                if unknown or blocked:break
+            if unknown:
+                for dx,dy,dz in path:
+                    a,b,c=x+dx,y+dy,z+dz
+                    if b>=max_y:
+                        total+=w;break
+                    p=a,c
+                    h=hget(p,MISSING)
+                    if h is MISSING:
+                        h=get(p);heights[p]=h
+                    if h is None:
+                        total+=w;break
+                    if h>=b:
+                        kp=a,b,c
+                        v=cget(kp,MISSING)
+                        if v is MISSING:
+                            name=block(a,b,c)
+                            if name is None:v=None
+                            else:
+                                k=kinds.get(name)
+                                if k is None:
+                                    k=kind(name);kinds[name]=k
+                                v=(k==1)
+                            cache[kp]=v
+                        if v is None:
+                            total+=w;break
+                        if v:break
+                else:
+                    total+=w
+            elif not blocked:
+                total+=w
+        value=total/TOTAL
+        sky[key]=value
+        return value
+
+    def occluders(self,x,y,z):
+        heights=self.heights
+        get=self.source.GetTopBlockHeight
+        found=[]
+        append=found.append
+        max_y=self.max_y
+        cache=self.kind_cache
+        blocks=self.blocks
+        get_block=self.source.GetBlock
+        kinds=self.kinds
+        hget=heights.get
+        miss=MISSING
+        for i,j,lo,hi in CONE:
+            a=x+i
+            c=z+j
+            p=a,c
+            h=hget(p,miss)
+            if h is miss:
+                h=get(p)
+                heights[p]=h
+            if h is None:
+                return None
+            if h<y+lo:continue
+            yhi=y+hi
+            if yhi>h:yhi=h
+            if yhi>=max_y:yhi=max_y-1
+            # Merge consecutive solid blocks of one column into one shadow
+            # box; the ray slab test is identical, with far fewer boxes.
+            start=None
+            for b in range(y+lo,yhi+1):
+                pp=a,b,c
+                val=cache.get(pp,miss)
+                if val is miss:
+                    raw=blocks.get(pp,miss)
+                    if raw is miss:
+                        raw=get_block(pp)
+                        if raw and raw[0]:
+                            raw=canonical(raw[0].split(':')[-1],raw[1] or 0)
+                        else:
+                            raw=None
+                        blocks[pp]=raw
+                    if raw is None:
+                        val=None
+                    else:
+                        k=kinds.get(raw)
+                        if k is None:
+                            k=kind(raw)
+                            kinds[raw]=k
+                        val=(k==1)
+                    cache[pp]=val
+                if val is None:return None
+                if val:
+                    if start is None:start=b
+                    end=b
+                elif start is not None:
+                    append((a,start,end,c))
+                    start=None
+                    if len(found)>32:
+                        return (found,False)
+            if start is not None:
+                append((a,start,end,c))
+                if len(found)>32:
+                    return (found,False)
+        return found
+
+    def shadows(self,x,y,z,dx,direction):
+        # Adjacent sub-rays are parallel. Solve the common Y and Z slab
+        # once, then test the four X intervals. At exact grid crossings
+        # let the original DDA decide which half-open cell owns the edge.
+        key=x,int(floor(y)),int(floor(z))
+        cones=self.cones
+        boxes=cones.get(key,MISSING)
+        if boxes is MISSING:
+            boxes=self.occluders(*key)
+            cones[key]=boxes
+        inv=SUN_INV[direction]
+        u=x+dx*.25
+        walk=self.walk
+        if boxes is None:
+            a0,b0,c0=key
+            h0=self.heights.get((a0,c0),MISSING)
+            if h0 is MISSING:
+                h0=self.source.GetTopBlockHeight((a0,c0))
+                self.heights[(a0,c0)]=h0
+            if h0 is None:return 0
+            if h0>=b0 and self.solid(a0,b0,c0) is True:
+                return 15
+            mask=0
+            if walk(u,y,z,key,inv):mask|=1
+            if walk(u+.25,y,z,key,inv):mask|=2
+            if walk(u+.5,y,z,key,inv):mask|=4
+            if walk(u+.75,y,z,key,inv):mask|=8
+            return mask
+        if type(boxes) is tuple:
+            known,complete=boxes
+        else:
+            known=boxes
+            complete=True
+        if complete and not known:return 0
+        rx,ry,rz=inv
+        mask=0
+        # Boxes are (x, ylo, yhi, z) runs from occluders.
+        for a,ylo,yhi,c in known:
+            ty=(ylo-y)*ry
+            tz=(c-z)*rz
+            near=ty if ty>tz else tz
+            if near<0:near=0
+            far=(yhi+1-y)*ry
+            f2=tz+rz
+            if f2<far:far=f2
+            if far>40:far=40
+            if near>far:continue
+            left=(u-a-1)*rx
+            for k in range(4):
+                bit=1<<k
+                if mask&bit:continue
+                tx=left+k*(.25*rx)
+                right=tx+rx
+                if right>far:right=far
+                lo2=near if near>tx else tx
+                span=right-lo2
+                if span>1e-9 or (abs(span)<=1e-9 and walk(u+k*.25,y,z,key,inv)):
+                    mask|=bit
+            if mask==15:break
+        if not complete:
+            if not mask&1 and walk(u,y,z,key,inv):mask|=1
+            if not mask&2 and walk(u+.25,y,z,key,inv):mask|=2
+            if not mask&4 and walk(u+.5,y,z,key,inv):mask|=4
+            if not mask&8 and walk(u+.75,y,z,key,inv):mask|=8
+        return mask
+
+    def entry(self,x,v,start):
+        # Same conservative ray-start bound as Scene.entry, but skip whole
+        # 16-block z chunks whose highest column cannot raise the bound.
+        row=int(floor(v/8))
+        key=x,row,start
+        bands=self.bands
+        cached=bands.get(key,MISSING)
+        if cached is not MISSING:
+            return cached
+        lo=row*8
+        last_v=getattr(self,"last_v",lo+8)
+        if last_v>lo+8:last_v=lo+8
+        south=int(floor((last_v+start*C)/S))
+        limit=getattr(self,"min_y",start-112)
+        stop=int(floor((lo+limit*C)/S))-1
+        ignore=getattr(self,"ignore_distant_unknown",False)
+        heights=self.heights
+        get=self.source.GetTopBlockHeight
+        hget=heights.get
+        miss=MISSING
+        z=south
+        cmax=self.cmax
+        while z>=stop:
+            zs=(z+1)*S-lo
+            if zs < limit*C:
+                break
+            # Try whole 16-column chunk skip when its highest height cannot beat limit.
+            ck=(x,z>>4)
+            mx=cmax.get(ck,miss)
+            if mx is miss:
+                zlo=z&~15
+                m=-10**9
+                ok=True
+                for zz in range(zlo,zlo+16):
+                    loc=(x,zz)
+                    h=hget(loc,miss)
+                    if h is miss:
+                        h=get(loc)
+                        heights[loc]=h
+                    if h is None:
+                        ok=False;break
+                    if h>m:m=h
+                mx=m if ok else None
+                cmax[ck]=mx
+            if mx is not None and mx+1<=limit:
+                z=(z&~15)-1
+                continue
+            loc=(x,z)
+            h=hget(loc,miss)
+            if h is miss:
+                h=get(loc)
+                heights[loc]=h
+            if h is not None:
+                bound=int(floor(zs/C))+1
+                if h+1<bound:
+                    bound=h+1
+                if bound>limit:
+                    limit=bound
+            elif not ignore and zs<(start-30)*C:
+                if start-30>limit:
+                    limit=start-30
+            if limit>=start:
+                break
+            z-=1
+        result=limit+1 if limit+1<start else start
+        bands[key]=result
+        return result
+
+    def beam(self,x,v):
+        start=self.entry(x,v,self.max_y)
+        origin=(v+start*C)/S
+        z,y=int(floor(origin)),start-1
+        ty,tz=1/S,(origin-z)/C
+        t,top=0,True
+        water=None
+        heights=self.heights
+        blocks=self.blocks
+        get_h=self.source.GetTopBlockHeight
+        get_block=self.source.GetBlock
+        kinds=self.kinds
+        min_y=self.min_y
+        col=(x,z)
+        col_h=heights.get(col,MISSING)
+        if col_h is MISSING:
+            col_h=get_h(col)
+            heights[col]=col_h
+        invS=1/S
+        invC=1/C
+        pcache=getattr(self,'pcache',None)
+        if pcache is not None:
+            # Column skyline: for a fixed x and entry height, cache the top
+            # height of each column along the ray approach as the threshold
+            # z*S-(h+1)*C; jump over the sky until the first column that can
+            # be reached, then drop straight to its top (drop/north arithmetic
+            # as in ColumnBaker).
+            pkey=(x,start)
+            rec=pcache.get(pkey)
+            if rec is None:
+                zlo=z-48
+                zhi=z+48
+                arr=[]
+                harr=[]
+                for zz in range(zlo,zhi+1):
+                    cp=(x,zz)
+                    hh=heights.get(cp,MISSING)
+                    if hh is MISSING:
+                        hh=get_h(cp)
+                        heights[cp]=hh
+                    if hh is None:
+                        arr.append(None); harr.append(None)
+                    else:
+                        arr.append(zz*S-(hh+1)*C); harr.append(hh)
+                rec=(zlo,zhi,arr,harr)
+                pcache[pkey]=rec
+            zlo,zhi,arr,harr=rec
+            idx=z-zlo
+            if 0<=idx<=zhi-zlo:
+                k=z
+                while idx>=0:
+                    cand=arr[idx]
+                    if cand is None:
+                        idx=-2;break
+                    if cand<v:
+                        break
+                    idx-=1
+                if idx>=0:
+                    target=k-(z-zlo-idx)
+                    th=harr[idx]
+                    steps=z-target
+                    if steps>0:
+                        t=tz+(steps-1)*invC
+                        tz=t+invC
+                        z=target
+                        top=False
+                        if ty<t:
+                            down=int((t-ty)*S)+1
+                            if down>0:
+                                y-=down
+                                ty+=down*invS
+                    col=(x,z)
+                    col_h=th
+                    if y>col_h:
+                        down=y-col_h
+                        at=ty+(down-1)*invS
+                        if at<tz:
+                            y-=down
+                            t=at
+                            ty=at+invS
+                            top=True
+        while y>=min_y:
+            if col_h is None:return None
+            if y>col_h:
+                # Empty sky above this column: take all y steps at once.
+                while ty<tz and y>col_h and y>=min_y:
+                    y-=1
+                    t=ty
+                    ty+=invS
+                    top=True
+                if y<min_y:return None
+                if y>col_h:
+                    z-=1
+                    t=tz
+                    tz+=invC
+                    top=False
+                    col=(x,z)
+                    col_h=heights.get(col,MISSING)
+                    if col_h is MISSING:
+                        col_h=get_h(col)
+                        heights[col]=col_h
+                    continue
+            p=(x,y,z)
+            value=blocks.get(p,MISSING)
+            if value is MISSING:
+                raw=get_block(p)
+                value=canonical(raw[0].split(':')[-1],raw[1] or 0) if raw and raw[0] else None
+                blocks[p]=value
+            name=value
+            if name is None:return None
+            if name!='air':
+                k=kinds.get(name)
+                if k is None:
+                    k=kind(name)
+                    kinds[name]=k
+                if k==1:
+                    return (x,y,z),name,top,start-t*S,origin-t*C,water,t
+                if k==2:
+                    if water is None:water=x,y,z,t,start-t*S,origin-t*C
+                elif k:return None
+            if ty<tz:
+                y-=1
+                t=ty
+                ty+=invS
+                top=True
+            else:
+                z-=1
+                t=tz
+                tz+=invC
+                top=False
+                col=(x,z)
+                col_h=heights.get(col,MISSING)
+                if col_h is MISSING:
+                    col_h=get_h(col)
+                    heights[col]=col_h
+        return None
+
+    def row(self,x,py):
+        # Only one YZ traversal for four X pixels at each rotated-grid offset.
+        v=py*.25
+        sums=[[0.,0.,0.] for i in range(4)]
+        depth=0.
+        emits=False
+        beam_fn=self.beam
+        emissions=self.emissions
+        albedo=self.albedo
+        surfaces=self.surfaces
+        face=self.face
+        shadows=self.shadows
+        for index,(dx,dy) in enumerate(AA):
+            beam=beam_fn(x,v+dy*.25)
+            if beam is None:
+                return tuple(FineScene.pixel(self,x+i*.25,v) for i in range(4))
+            hit,name,top,hy,hz,water,t=beam
+            if not index:
+                target=hit
+                hx,hyb,hzb=hit
+                hfz=hz-(hzb+(0 if top else 1))
+                wb=1 if ((hx&15)==0) else 0
+                nb=2 if (top and (hzb&15)==0 and hfz<1.0/(4*S)) else 0
+                self._row_bits=(wb|nb, nb, nb, nb)
+            _,y,z=hit
+            depth+=-S*hy-C*hz
+            e=emissions.get(name)
+            if e is None:
+                e=emission(name)
+                emissions[name]=e
+            if e:emits=True
+            minimum=.35+e/15*.85 if e else 0
+            r,g,b=albedo(name,x,y,z,not top)
+            by,bz=y+int(top),z+int(not top)
+            fy=hz-z if top else hy-y
+            key=x,by,bz,top
+            corners=surfaces.get(key)
+            if corners is None:
+                face(x,by,bz,top,0,fy)
+                corners=surfaces[key]
+            ao,sky=corners
+            al=ao[0]+(ao[2]-ao[0])*fy
+            ad=ao[1]+(ao[3]-ao[1])*fy-al
+            sl=sky[0]+(sky[2]-sky[0])*fy
+            sd=sky[1]+(sky[3]-sky[1])*fy-sl
+            shade=(1+.22*max(-1,min(1,(hy-64)/64)))*(1 if top else .82)
+            sun_dir=SUNS[index]
+            sx,sy,sz=sun_dir
+            oy,oz=(by+.0001,hz) if top else (hy,bz+.0001)
+            sun=.62*(1 if top else sz/sy)
+            shadow=shadows(x,oy,oz,dx,sun_dir)
+            if water:
+                wx,wy,wz,wt,wh,ws=water
+                tint=albedo('water',wx,wy,wz,False)
+                wet=wx,wy+1,wz,True
+                wc=surfaces.get(wet)
+                if wc is None:
+                    face(wx,wy+1,wz,True,0,ws-wz)
+                    wc=surfaces[wet]
+                corners=wc[1]
+                wl=corners[0]+(corners[2]-corners[0])*(ws-wz)
+                wd=corners[1]+(corners[3]-corners[1])*(ws-wz)-wl
+                wsun=shadows(x,wh+.0001,ws,dx,SUN)
+                whgt=1+.22*max(-1,min(1,(wy+1-64)/64))
+                alpha=max(.5,min(.94,1-exp(-.2*max(0,t-wt))))
+            if water is None and not minimum:
+                fx0,fx1,fx2,fx3=FX4[index]
+                a1=.34*(al+ad*fx0)*(1-.85*(1-(.15+.85*(sl+sd*fx0))))
+                a2=.34*(al+ad*fx1)*(1-.85*(1-(.15+.85*(sl+sd*fx1))))
+                a3=.34*(al+ad*fx2)*(1-.85*(1-(.15+.85*(sl+sd*fx2))))
+                a4=.34*(al+ad*fx3)*(1-.85*(1-(.15+.85*(sl+sd*fx3))))
+                d1=0 if shadow&1 else sun
+                d2=0 if shadow&2 else sun
+                d3=0 if shadow&4 else sun
+                d4=0 if shadow&8 else sun
+                sm=sums
+                sm[0][0]+=(a1*.74+d1*1.14)*shade*r
+                sm[1][0]+=(a2*.74+d2*1.14)*shade*r
+                sm[2][0]+=(a3*.74+d3*1.14)*shade*r
+                sm[3][0]+=(a4*.74+d4*1.14)*shade*r
+                sm[0][1]+=(a1*.86+d1)*shade*g
+                sm[1][1]+=(a2*.86+d2)*shade*g
+                sm[2][1]+=(a3*.86+d3)*shade*g
+                sm[3][1]+=(a4*.86+d4)*shade*g
+                sm[0][2]+=(a1*1.18+d1*.8)*shade*b
+                sm[1][2]+=(a2*1.18+d2*.8)*shade*b
+                sm[2][2]+=(a3*1.18+d3*.8)*shade*b
+                sm[3][2]+=(a4*1.18+d4*.8)*shade*b
+            else:
+                minimum_side=minimum*(1 if top else .82)
+                for i,line in enumerate(sums):
+                    fx=(i+dx)*.25
+                    direct=0 if shadow&(1<<i) else sun
+                    ambient=.34*(al+ad*fx)*(1-.85*(1-(.15+.85*(sl+sd*fx))))
+                    lr,lg,lb=(ambient*.74+direct*1.14)*shade,(ambient*.86+direct)*shade,(ambient*1.18+direct*.8)*shade
+                    if minimum:
+                        lr,lg,lb=max(minimum_side,lr),max(minimum_side,lg),max(minimum_side,lb)
+                    cr,cg,cb=lr*r,lg*g,lb*b
+                    if water:
+                        wlight=(.34*(1-.85*(1-(.15+.85*(wl+wd*fx))))+(0 if wsun&(1<<i) else .62))*whgt
+                        cr=cr*(1-alpha)+tint[0]*wlight*alpha
+                        cg=cg*(1-alpha)+tint[1]*wlight*alpha
+                        cb=cb*(1-alpha)+tint[2]*wlight*alpha
+                    line[0]+=cr
+                    line[1]+=cg
+                    line[2]+=cb
+        half=depth*.25
+        s0,s1,s2,s3=sums
+        return ((display((s0[0]*.25,s0[1]*.25,s0[2]*.25)),half,target,emits,255),
+                (display((s1[0]*.25,s1[1]*.25,s1[2]*.25)),half,target,emits,255),
+                (display((s2[0]*.25,s2[1]*.25,s2[2]*.25)),half,target,emits,255),
+                (display((s3[0]*.25,s3[1]*.25,s3[2]*.25)),half,target,emits,255))
 
 
 class Guide(Accelerated):
