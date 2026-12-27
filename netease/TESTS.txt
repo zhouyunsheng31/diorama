@@ -57,6 +57,7 @@ test_hysteresis_unknown_manual_and_teleport (test_parity.CaveParity) ... ok
 test_neighbour_roof_consensus (test_parity.CaveParity) ... ok
 test_live_unknown_fog_and_switch (test_parity.FogParity) ... ok
 test_palettes_world_anchor_and_time (test_parity.FogParity) ... ok
+test_soft_cache_matches_fresh_build (test_parity.FogParity) ... ok
 test_soft_edge_rounding_and_cave_tunnel (test_parity.FogParity) ... ok
 test_caret_empty_string_transition (test_parity.RadarParity) ... ok
 test_choose_icons_priority_and_layers (test_parity.RadarParity) ... ok
@@ -85,10 +86,12 @@ test_server_sample_light (test_probe.ProbeTests) ... ok
 test_same_tile_redraw_reuses_cell_geometry (test_stream.StreamWrites) ... ok
 test_unchanged_redraw_skips_native_writes (test_stream.StreamWrites) ... ok
 test_acceleration_matches_individual_rays (test_stream.Streaming) ... ok
+test_column_baker_matches_row_baker_per_tile (test_stream.Streaming) ... ok
 test_fractional_ui_rounding (test_stream.Streaming) ... ok
 test_migrate_once (test_stream.Streaming) ... ok
 test_no_child_support_keeps_guide (test_stream.Streaming) ... ok
 test_parked_tile_refuses_replaced_raw_record (test_stream.Streaming) ... ok
+test_quick_switch_keeps_legacy_scene (test_stream.Streaming) ... ok
 test_reexposed_pool_cell_keeps_exact_geometry_and_alpha (test_stream.Streaming) ... ok
 test_retain_rebase_turn_and_teleport (test_stream.Streaming) ... ok
 test_returning_tile_reuses_checked_native_layout (test_stream.Streaming) ... ok
@@ -101,7 +104,7 @@ test_static_preview_covers_every_pixel (test_strips.Raster) ... ok
 test_thin_surface (test_strips.Raster) ... ok
 
 ----------------------------------------------------------------------
-Ran 101 tests in 54.391s
+Ran 104 tests in 52.308s
 
 OK
 [DioramaCN] detail disabled: ValueError('detail GetSize mismatch: (3, 3) vs (4.0, 4.0)')
@@ -152,17 +155,21 @@ OK
 [DioramaCN] UI ready
 [DioramaCN] UI ready
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.208s fullHD=2.820s fold=1
+[DioramaCN] MapHUD firstHD=0.200s fullHD=2.723s fold=1
 [DioramaCN] UI ready
 [DioramaCN] HD using whole UI units: ValueError('detail GetSize mismatch: (0, 0) vs (0.5, 0.5)')
-[DioramaCN] MapHUD firstHD=0.256s fullHD=2.912s fold=2
+[DioramaCN] MapHUD firstHD=0.229s fullHD=2.486s fold=2
 [DioramaCN] UI ready
 [DioramaCN] HD fallback: ValueError('HD tile unavailable')
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.230s fullHD=3.056s fold=1
+[DioramaCN] MapHUD firstHD=0.218s fullHD=2.563s fold=1
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.250s fullHD=0.832s fold=1
+[DioramaCN] MapHUD firstHD=0.220s fullHD=0.660s fold=1
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.249s fullHD=2.845s fold=1
+[DioramaCN] MapHUD firstHD=0.209s fullHD=0.767s fold=1
 [DioramaCN] UI ready
-[DioramaCN] MapHUD firstHD=0.225s fullHD=0.770s fold=1
+[DioramaCN] MapHUD firstHD=0.217s fullHD=0.717s fold=1
+[DioramaCN] UI ready
+[DioramaCN] MapHUD firstHD=0.232s fullHD=2.640s fold=1
+[DioramaCN] UI ready
+[DioramaCN] MapHUD firstHD=0.239s fullHD=0.760s fold=1
